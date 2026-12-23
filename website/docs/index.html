@@ -174,6 +174,7 @@
 <tbody>
 <tr><td><code>serenity</code></td><td>Open the map for the git repo you are in</td></tr>
 <tr><td><code>serenity import</code></td><td>Bring in your existing Claude Code sessions (<code>--help</code> for options)</td></tr>
+<tr><td><code>serenity clean</code></td><td>List the worktrees that archived and ended sessions left on disk, and remove the ones you pick (<code>--help</code> for options)</td></tr>
 <tr><td><code>serenity doctor</code></td><td>Check tmux, claude, git and gh, and who GitHub and Slack are logged in as</td></tr>
 <tr><td><code>serenity setup github</code></td><td>Log in to GitHub with <code>gh</code> (the welcome panel runs this)</td></tr>
 <tr><td><code>serenity setup slack</code></td><td>Log in to Slack for the master; asks to turn it on for the repo you are in. <code>serenity slack login</code> is the same</td></tr>
@@ -235,8 +236,8 @@
 <ul>
 <li><kbd>p</kbd> pins a session you reuse. It is never marked finished or cleaned up, and resumes with <code>claude --resume</code> when you attach after it ended.</li>
 <li><kbd>f</kbd> watches a session; <kbd>r</kbd> renames it, on its card or its NEEDS YOU row. Type the new name and press <kbd>Enter</kbd>, or <kbd>Esc</kbd> to cancel. A name is letters, digits, <code>.</code> <code>_</code> <code>-</code> (spaces become <code>-</code>), at most 40 long, not already taken in any case, and never a command word such as <code>new</code> or <code>move</code>. The tmux window of a session serenity started is renamed too; its branch and worktree keep their names, so its PR stays linked.</li>
-<li><kbd>K</kbd> kills the agent. <kbd>x</kbd> on a session's card cleans it up, after checking for uncommitted changes, unpushed commits and PR state before it touches the worktree. On a NEEDS YOU item <kbd>x</kbd> only dismisses it.</li>
-<li><kbd>H</kbd> shows archived sessions.</li>
+<li><kbd>K</kbd> kills the agent. <kbd>x</kbd> on a session's card cleans it up: it stops the agent, removes the worktree from disk (<code>node_modules</code> and all) and deletes the branch if it is merged. Uncommitted files are listed and kept with the worktree, unless you press <kbd>d</kbd> to delete them too; <kbd>b</kbd> does the same for an unmerged branch. On a NEEDS YOU item <kbd>x</kbd> only dismisses it.</li>
+<li><kbd>H</kbd> shows archived sessions, and which of them still have a worktree on disk. Run <code>serenity clean</code> in the repo to list those with their size and remove the ones you pick. Pinned and live sessions are left alone.</li>
 </ul>
 </section>
 

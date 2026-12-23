@@ -397,7 +397,48 @@ export function RenameDialog({
 	);
 }
 
-/** Confirm a cleanup (design 4b): every step, then the safety facts from git. */
+/** Lines of work listed in the confirm; the rest are counted. */
+const LOSSES_SHOWN = 6;
+
+/** The first few lines of a list, and how many more there are. */
+export function lossLines(lines: string[], max = LOSSES_SHOWN): string[] {
+	if (lines.length <= max) return lines;
+	return [...lines.slice(0, max - 1), `+${lines.length - max + 1} more`];
+}
+
+/** Work the cleanup keeps, or, once chosen, deletes for good (ADR 0073). */
+function Losses({
+	lines,
+	deleting,
+	keeps,
+	deletes,
+}: {
+	lines: string[];
+	deleting: boolean;
+	keeps: string;
+	deletes: string;
+}) {
+	const color = deleting ? "red" : "yellow";
+	return (
+		<Box flexDirection="column" marginTop={1}>
+			<Text color={color} bold={deleting} wrap="wrap">
+				{deleting ? deletes : keeps}
+			</Text>
+			{lossLines(lines).map((line, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: two commits can read the same
+				<Text key={`${i}:${line}`} color={color} wrap="truncate">
+					{"  "}
+					{line}
+				</Text>
+			))}
+		</Box>
+	);
+}
+
+/**
+ * Confirm a cleanup (design 4b): every step, then the safety facts from git.
+ * Work it would keep is listed; d and b choose to delete it, y confirms.
+ */
 export function ConfirmDialog({
 	name,
 	plan,
@@ -408,15 +449,19 @@ export function ConfirmDialog({
 	name: string;
 	plan: CleanupPlan;
 	fromMaster: boolean;
-	busy: boolean;
+	busy: string | null;
 	error: string | null;
 }) {
+	const { discardChanges, deleteBranch } = plan.choices;
+	const deletes =
+		(discardChanges && plan.canDiscard) ||
+		(deleteBranch && plan.canDeleteBranch);
 	return (
 		<TitledBox
 			title={`Clean up ${name}?`}
 			titleColor="whiteBright"
 			borderStyle="double"
-			borderColor="white"
+			borderColor={deletes ? "red" : "white"}
 			width={DIALOG_W}
 			fill="black"
 		>
@@ -435,21 +480,60 @@ export function ConfirmDialog({
 			})}
 			{plan.safety.length ? (
 				<Box marginTop={1}>
-					<Text color={plan.safe ? "green" : "yellow"} wrap="truncate">
+					<Text color={plan.safe ? "green" : "yellow"} wrap="wrap">
 						{plan.safety.join(" · ")}
 					</Text>
 				</Box>
 			) : null}
-			<Box marginTop={1} justifyContent="space-between">
-				<Text color="red" wrap="truncate">
-					{error ?? ""}
-				</Text>
+			{plan.canDiscard && (plan.changes.length || discardChanges) ? (
+				<Losses
+					lines={plan.changes}
+					deleting={discardChanges}
+					keeps="Kept with the worktree:"
+					deletes="Deleted for good with the worktree:"
+				/>
+			) : null}
+			{plan.canDeleteBranch && plan.commits.length ? (
+				<Losses
+					lines={plan.commits}
+					deleting={deleteBranch}
+					keeps="Kept with the branch, on no remote:"
+					deletes="Deleted for good with the branch:"
+				/>
+			) : null}
+			{error ? (
+				<Box marginTop={1}>
+					<Text color="red" wrap="wrap">
+						{error}
+					</Text>
+				</Box>
+			) : null}
+			{!busy && (plan.canDiscard || plan.canDeleteBranch) ? (
+				<Box marginTop={1} flexDirection="column">
+					{plan.canDiscard ? (
+						<Text color="white">
+							<Key>d</Key>{" "}
+							{discardChanges
+								? "keep the worktree after all"
+								: "delete the worktree and this work too"}
+						</Text>
+					) : null}
+					{plan.canDeleteBranch ? (
+						<Text color="white">
+							<Key>b</Key>{" "}
+							{deleteBranch
+								? "keep the branch after all"
+								: "delete the unmerged branch too"}
+						</Text>
+					) : null}
+				</Box>
+			) : null}
+			<Box marginTop={1} justifyContent="flex-end">
 				<Text color="white">
-					{busy ? (
-						"cleaning up…"
-					) : (
+					{busy ?? (
 						<>
-							<Key>y</Key> approve <Key>n</Key> cancel
+							<Key>y</Key> {deletes ? "delete for good" : "approve"}{" "}
+							<Key>n</Key> cancel
 						</>
 					)}
 				</Text>
@@ -491,8 +575,10 @@ export function KillDialog({
 			</Text>
 			{session.worktree || session.branch ? (
 				<Text color="white" wrap="truncate">
-					– keep {session.worktree ? "its worktree and branch" : "its branch"} ·{" "}
-					<Key>x</Key> cleans those up
+					– keep{" "}
+					{session.worktree
+						? "its worktree and branch · serenity clean removes it"
+						: "its branch"}
 				</Text>
 			) : null}
 			<Box marginTop={1} justifyContent="space-between">
@@ -526,11 +612,14 @@ export function archivedRows(sessions: Session[]): ArchivedRow[] {
 /** Archived sessions (H), nested under their topic; ↑↓ scroll. */
 export function ArchivedList({
 	rows,
+	onDisk,
 	scroll,
 	height,
 	width,
 }: {
 	rows: ArchivedRow[];
+	/** Ids of sessions whose worktree is still on disk (ADR 0073). */
+	onDisk: Set<string>;
 	scroll: number;
 	/** Rows of the list shown at once. */
 	height: number;
@@ -554,6 +643,14 @@ export function ArchivedList({
 				</Box>
 			) : (
 				<Box flexDirection="column" marginTop={1}>
+					{onDisk.size ? (
+						<Text color="yellow" wrap="truncate">
+							{onDisk.size === 1
+								? "1 worktree is"
+								: `${onDisk.size} worktrees are`}{" "}
+							still on disk · serenity clean removes them
+						</Text>
+					) : null}
 					<Text color="white">{scroll > 0 ? `↑ ${scroll} more` : " "}</Text>
 					{shown.map((row) =>
 						"topic" in row ? (
@@ -572,7 +669,13 @@ export function ArchivedList({
 									{row.session.name}
 								</Text>
 								<Text color="white">
-									{row.session.branch ? ` · ${row.session.branch}` : ""} ·{" "}
+									{row.session.branch ? ` · ${row.session.branch}` : ""}
+								</Text>
+								{onDisk.has(row.session.id) ? (
+									<Text color="yellow"> · worktree on disk</Text>
+								) : null}
+								<Text color="white">
+									{" · "}
 									{cardText(row.session).replace(/^Archived\. ?/, "") ||
 										"archived"}
 								</Text>

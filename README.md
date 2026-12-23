@@ -53,7 +53,7 @@ serenity runs on your existing Claude Code login and subscription ([what it uses
 | **Live status** | Sessions report through Claude Code hooks: `◐` waiting, `●` working, `✓` finished. Only waiting sessions ask for attention. |
 | **The master** | Haiku writes one-line summaries and groups sessions into topics, Sonnet suggests replies, approvals and cleanups you accept with `y` / `e` / `n`, and an Opus chat (`i` on the master) can see and steer everything, start new sessions from a brief, and relay to any session you tag with `@name`, condensing its answer when you asked a question. Commands in its input: `@new <brief>` starts sessions, `@copy` / `@handover @session` hand work over, `@move @session… <topic>` moves sessions to a topic; the `@` list leads on through each, offering sessions and then topics. |
 | **Pull requests** | Each card shows its PR and checks via `gh`. `o` opens it, ready PRs get a review request from CODEOWNERS, and a merged PR finishes the session. PRs that ask for your review join NEEDS YOU straight from GitHub: `o` opens one, `x` dismisses it until you are asked again. |
-| **Safe cleanup** | Removing a session checks for uncommitted changes, unpushed commits and PR state before it touches a worktree. |
+| **Safe cleanup** | Cleaning up a session removes its worktree from disk, `node_modules` and all. Uncommitted files and unmerged commits are listed and kept unless you choose to delete them. `serenity clean` clears worktrees that ended sessions left behind. |
 | **Worktrees** | New sessions get their own git worktree beside the repo, or reuse an existing branch. |
 | **Fan-out** | An agent can split its work into new sessions with serenity's `request_sessions` tool. Ask it ("split this into 3 sessions") and they start at once; if it decides by itself, they wait in NEEDS YOU for `y`. They show under the agent that asked, report each finished turn back to it, and cannot fan out again. |
 | **Import** | Bring the Claude Code sessions you already have, no tmux needed: `I` on the map, `serenity import` in any terminal, or ask the master ("import my sessions from yesterday"). Past sessions arrive ended and `Enter` resumes one with `claude --resume` in its own folder; ones running in your tmux join in place. |
@@ -132,6 +132,7 @@ Or press `I` on the map (`g` in the picker adds every repo), or ask the master: 
 |---------|--------------|
 | `serenity` | Open the map for the git repo you are in |
 | `serenity import` | Bring in your existing Claude Code sessions (`--help` for options) |
+| `serenity clean` | List the worktrees that archived and ended sessions left on disk, with their size and whether they are safe to remove, and remove the ones you pick (`--list`, `--yes`, `--help`) |
 | `serenity doctor` | Check tmux, claude, git and gh, and who GitHub and Slack are logged in as |
 | `serenity setup github` | Log in to GitHub with `gh` (the welcome panel runs this) |
 | `serenity setup slack` | Log in to Slack for the master; asks to turn it on for the repo you are in. `serenity slack login` is the same |
@@ -187,6 +188,21 @@ serenity is keyboard-only. The footer shows the moves; `?` opens the full list.
 | `r` `K` `x` | Rename · kill the agent · clean up, on a session's card (`r` and `K` on its NEEDS YOU row too); on any NEEDS YOU item `x` only dismisses it (until something new happens). A rename keeps the branch and worktree; names are letters, digits, `. _ -`, at most 40, unique in any case, and never a command word (`new`, `copy`, `handover`, `move`) |
 | `/` `c` `H` | Search sessions · centre on the master · archived sessions |
 | `Ctrl+,` | Settings: base branch, models, max topics, Slack for this repo (`,` on the map too, for terminals without extended keys) |
+
+### Cleaning up
+
+`x` on a session's card stops it, removes its worktree and archives it. The branch goes too if serenity made it and it is merged; a squash-merged PR counts. Ignored files such as `node_modules` never keep a worktree.
+
+If the worktree holds uncommitted or untracked files, the dialog lists them and `y` keeps the folder. `d` chooses to delete it with those files, and `b` to delete an unmerged branch with its commits. `y` then confirms. If a removal fails, the dialog shows why and the path, and the session stays on the map.
+
+`K` stops a session and keeps its worktree. To clear what `K` and kept worktrees leave on disk, run this in the repo:
+
+```bash
+serenity clean           # list them, then pick which to remove
+serenity clean --list    # only list them
+```
+
+Pinned and live sessions, and worktrees serenity did not make, are never touched ([ADR 0073](docs/adr/0073-cleanup-removes-the-worktree.md)).
 
 ## Configuration
 
