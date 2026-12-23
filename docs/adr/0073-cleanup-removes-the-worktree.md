@@ -1,4 +1,4 @@
-# 0071 · A cleanup really removes the worktree; `serenity clean` clears what is left
+# 0073 · A cleanup really removes the worktree; `serenity clean` clears what is left
 
 **Status:** Accepted · 2026-12-23 · Amends [0008](0008-master-proposes-via-mcp.md), [0010](0010-worktrees-beside-repo.md), [0045](0045-daemon-supervisor-crash-reports-recovery.md)
 

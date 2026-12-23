@@ -231,7 +231,7 @@
 <h3>Work in one</h3>
 <p><kbd>Enter</kbd> on a card attaches to the session: you are in its Claude Code pane, as it is. <kbd>Ctrl</kbd>+<kbd>q</kbd> takes you back to the map. To send a quick message without attaching, press <kbd>i</kbd> on its card.</p>
 <h3>Pull requests</h3>
-<p>Each card shows its PR and checks via <code>gh</code>. <kbd>o</kbd> opens the PR. Ready PRs get a review request from CODEOWNERS, and a merged PR finishes the session.</p>
+<p>Each card shows its PR and checks via <code>gh</code>. <kbd>o</kbd> opens the PR. Ready PRs get a review request from CODEOWNERS, and a merged PR finishes the session. PRs in the repo that ask for <em>your</em> review show in <a href="#needs-you">NEEDS YOU</a>.</p>
 <h3>Keep, rename, end</h3>
 <ul>
 <li><kbd>p</kbd> pins a session you reuse. It is never marked finished or cleaned up, and resumes with <code>claude --resume</code> when you attach after it ended.</li>
@@ -244,7 +244,7 @@
 <!-- ============ NEEDS YOU ============ -->
 <section id="needs-you">
 <h2><a href="#needs-you">NEEDS YOU</a></h2>
-<p>NEEDS YOU is the one list of what is waiting on you, and the yellow <strong>N need you</strong> chip at the top counts it. It holds sessions waiting on an answer or a permission prompt, the master's suggestions, and, if you set up Slack, up to three mentions and DMs that need you to act.</p>
+<p>NEEDS YOU is the one list of what is waiting on you, and the yellow <strong>N need you</strong> chip at the top counts it. It holds sessions waiting on an answer or a permission prompt, the master's suggestions, PRs in the repo that ask for your review on GitHub, and, if you set up Slack, up to three mentions and DMs that need you to act.</p>
 <figure class="d-gif">
 <a class="d-gif-link" href="media/needs-you.gif" aria-label="Open the needs you GIF full size"><img src="media/needs-you.gif" width="1000" height="530" loading="lazy" decoding="async" alt="NEEDS YOU in the master lists three items: db-migration wants to run bun run db:migrate, price-filter asks whether URL prices are euros or cents, and Priya mentions you in #release. Each has a ◆ line saying what y does. y approves the migration, y tells price-filter cents, and on the Slack item Enter marks it seen and x dismisses it, until nothing needs you."></a>
 <figcaption><kbd>y</kbd> runs the ◆ line; on a Slack item <kbd>Enter</kbd> marks it seen and <kbd>x</kbd> dismisses it.</figcaption>
@@ -255,12 +255,13 @@
 <tbody>
 <tr><td><kbd>Tab</kbd></td><td>Jump to the next session that needs you</td></tr>
 <tr><td><kbd>y</kbd> <kbd>e</kbd> <kbd>n</kbd></td><td>Run the ◆ suggestion · edit it · decline it</td></tr>
-<tr><td><kbd>Enter</kbd></td><td>Mark it seen. A Slack item is also opened in Slack; a session waiting on a prompt or a question is attached instead</td></tr>
-<tr><td><kbd>x</kbd></td><td>Dismiss it, and nothing else: no cleanup, no answer. It shows again when something new happens: a new prompt or question, a new suggestion, a status change, or a newer Slack message. A session's ◆ suggestion is declined. A session's permission prompt, or the master's own request, is left pending, not denied</td></tr>
+<tr><td><kbd>Enter</kbd></td><td>Mark it seen. A Slack item is also opened in Slack, a review request on GitHub; a session waiting on a prompt or a question is attached instead</td></tr>
+<tr><td><kbd>o</kbd></td><td>Open its PR or Slack message, and leave it in the list</td></tr>
+<tr><td><kbd>x</kbd></td><td>Dismiss it, and nothing else: no cleanup, no answer. It shows again when something new happens: a new prompt or question, a new suggestion, a status change, a newer Slack message, or a new review request on the same PR (a push or a comment is not one). A session's ◆ suggestion is declined. A session's permission prompt, or the master's own request, is left pending, not denied</td></tr>
 </tbody>
 </table></div>
 <p>Replies the master wants to send to a session wait in their own <strong>QUEUE</strong> under NEEDS YOU, so they never make an idle session look like it needs you. <kbd>Enter</kbd> shows the whole message, <kbd>y</kbd> sends it.</p>
-<p class="d-note"><strong>Slack is optional.</strong> Connect it in the welcome panel on first boot, under <kbd>Ctrl+,</kbd> → Slack › Login, or with <code>serenity setup slack</code>. Then turn it on for a repo: <code>serenity slack on</code> inside it, or <kbd>Ctrl+,</kbd> → Slack on its map. (Advanced: the list lives under <code>slack.repos</code> in <code>~/.config/serenity/config.json</code>.) A Slack item drops out as soon as you write after it on Slack.</p>
+<p class="d-note"><strong>Slack is optional.</strong> Connect it in the welcome panel on first boot, under <kbd>Ctrl+,</kbd> → Slack › Login, or with <code>serenity setup slack</code>. Then turn it on for a repo: <code>serenity slack on</code> inside it, or <kbd>Ctrl+,</kbd> → Slack on its map. (Advanced: the list lives under <code>slack.repos</code> in <code>~/.config/serenity/config.json</code>.) A Slack item drops out as soon as you write after it on Slack. A message that only asks for a review GitHub already lists in this repo is left out, since the PR is there itself.</p>
 </section>
 
 <!-- ============ MASTER ============ -->

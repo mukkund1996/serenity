@@ -95,7 +95,7 @@ export interface CleanupPlan {
 	seen: string;
 }
 
-/** What the user explicitly chose to delete in a cleanup; both default to keep (ADR 0071). */
+/** What the user explicitly chose to delete in a cleanup; both default to keep (ADR 0073). */
 export interface CleanupChoices {
 	/** Delete the worktree with its uncommitted work. */
 	discardChanges?: boolean;
@@ -217,7 +217,7 @@ export interface Methods {
 		params: { id: string; choices?: CleanupChoices };
 		result: null;
 	};
-	/** `serenity clean` (ADR 0071): worktrees left by ended and archived sessions. */
+	/** `serenity clean` (ADR 0073): worktrees left by ended and archived sessions. */
 	"worktrees.leftovers": { params: { repo: string }; result: Leftovers };
 	/** Removes one leftover; refused for a session that is pinned or live again. */
 	"worktrees.clean": {
@@ -242,6 +242,14 @@ export interface Methods {
 	 * master for good. Per account, so it leaves every repo's map.
 	 */
 	"slack.dismiss": { params: { channelId: string; ts: string }; result: null };
+	/**
+	 * x or Enter on a review request (ADR 0071): it leaves NEEDS YOU until the
+	 * review is asked for again. `requestedAt` is that of the request shown.
+	 */
+	"review.dismiss": {
+		params: { repo: string; number: number; requestedAt: number };
+		result: null;
+	};
 	/** Claude's status line `rate_limits`, forwarded by `serenity statusline` (ADR 0020). */
 	"usage.report": { params: { rateLimits: unknown }; result: null };
 	/**

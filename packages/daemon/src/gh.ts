@@ -14,8 +14,8 @@ import {
 	parsePr,
 	parsePrDetailExtra,
 	parseReviewRequests,
-	REVIEW_FIELDS,
-	REVIEW_LIMIT,
+	REVIEW_QUERY,
+	REVIEW_SEARCH,
 	type ReviewRequest,
 	withRetry,
 } from "@serenity/core";
@@ -183,22 +183,18 @@ export class Gh {
 		}
 	}
 
-	/** Open PRs in the repo asking the user for a review, newest updated first. */
+	/** Open PRs in the repo asking the user for a review, newest request first (ADR 0071). */
 	async reviewRequests(
 		cwd: string,
 	): Promise<{ prs: ReviewRequest[]; error: string | null }> {
 		const out = await this.read(
 			[
-				"pr",
-				"list",
-				"--search",
-				"review-requested:@me sort:updated-desc",
-				"--state",
-				"open",
-				"--limit",
-				String(REVIEW_LIMIT),
-				"--json",
-				REVIEW_FIELDS,
+				"api",
+				"graphql",
+				"-F",
+				`q=${REVIEW_SEARCH}`,
+				"-f",
+				`query=${REVIEW_QUERY}`,
 			],
 			cwd,
 		);

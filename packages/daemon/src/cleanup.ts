@@ -54,7 +54,7 @@ const count = (n: number, one: string, many = `${one}s`) =>
 /**
  * Whether the worktree goes and the branch goes. By default nothing that
  * holds work does: a worktree with uncommitted work and an unmerged branch
- * are kept unless the user chose to delete them (ADR 0008, 0071). Ignored
+ * are kept unless the user chose to delete them (ADR 0008, 0073). Ignored
  * files never count as work. A blocked worktree stays whatever was chosen.
  */
 export function plannedRemovals(

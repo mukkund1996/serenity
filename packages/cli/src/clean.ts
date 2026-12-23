@@ -12,7 +12,7 @@ import { notInRepo, printError } from "./errors";
 import { pickNumbers } from "./import";
 
 /**
- * `serenity clean` (ADR 0071): lists the worktrees that archived and ended
+ * `serenity clean` (ADR 0073): lists the worktrees that archived and ended
  * sessions left on disk, and removes the ones the user picks. Nothing is
  * removed before the list is shown and answered (or --yes was given).
  */

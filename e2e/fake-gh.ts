@@ -6,7 +6,9 @@
  *   gh pr view <number> --json …        → the fixture with that number
  *   gh pr edit <n> --add-reviewer <who> → logs "<n> <who>" to edits.log and
  *                                         adds the request to that PR's file
- *   gh pr list --search … --json …      → review-requests.json, or []
+ *   gh api graphql -f query=…           → a search answer whose PRs are
+ *                                         review-requests.json, or none
+ *   gh pr list --json …                 → []
  *   gh api user --jq .login             → "me"
  *   gh --version                        → a version line
  *   gh auth status                      → logged in as "me", unless the
@@ -71,6 +73,15 @@ if (group === "api" && command === "user") {
 	process.exit(0);
 }
 
+if (group === "api" && command === "graphql") {
+	if (loggedOut()) process.exit(1);
+	const file = join(dir, "review-requests.json");
+	const nodes = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+	const data = { viewer: { login: "me" }, search: { nodes } };
+	process.stdout.write(JSON.stringify({ data }));
+	process.exit(0);
+}
+
 if (group === "pr" && command === "view") {
 	if (/^\d+$/.test(target ?? "")) {
 		for (const name of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
@@ -92,8 +103,7 @@ if (group === "pr" && command === "view") {
 }
 
 if (group === "pr" && command === "list") {
-	const file = join(dir, "review-requests.json");
-	process.stdout.write(existsSync(file) ? readFileSync(file, "utf8") : "[]");
+	process.stdout.write("[]");
 	process.exit(0);
 }
 

@@ -406,7 +406,7 @@ export function lossLines(lines: string[], max = LOSSES_SHOWN): string[] {
 	return [...lines.slice(0, max - 1), `+${lines.length - max + 1} more`];
 }
 
-/** Work the cleanup keeps, or, once chosen, deletes for good (ADR 0071). */
+/** Work the cleanup keeps, or, once chosen, deletes for good (ADR 0073). */
 function Losses({
 	lines,
 	deleting,
@@ -618,7 +618,7 @@ export function ArchivedList({
 	width,
 }: {
 	rows: ArchivedRow[];
-	/** Ids of sessions whose worktree is still on disk (ADR 0071). */
+	/** Ids of sessions whose worktree is still on disk (ADR 0073). */
 	onDisk: Set<string>;
 	scroll: number;
 	/** Rows of the list shown at once. */

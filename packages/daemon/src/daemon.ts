@@ -46,6 +46,7 @@ import {
 	type SettingsView,
 	type SetupStatus,
 	SLACK_SERVER,
+	type SlackInbox,
 	STARTUP_ASK,
 	type Storage,
 	securePrivateState,
@@ -175,8 +176,8 @@ const ATTACH_PERCENT = 67;
 const DEFAULT_STARTUP_GRACE_MS = 5000;
 /** A burst of hooks (tool calls, then Stop) yields one model call. */
 const DEFAULT_WORKER_DEBOUNCE_MS = 1500;
-/** Review requests fire no event, so an open map polls them this often. */
-const DEFAULT_REVIEW_POLL_MS = 5 * 60_000;
+/** Review requests fire no event, so an open map polls them this often (ADR 0071). */
+const DEFAULT_REVIEW_POLL_MS = 60_000;
 const DEFAULT_PR_POLL_MS = 60_000;
 /** Neither do Slack messages. Each read is a model call, but a read already in flight is never doubled, so a slow one only skips ticks. */
 const DEFAULT_SLACK_POLL_MS = 60_000;
@@ -422,7 +423,7 @@ export class Daemon {
 				pluginDir: masterPluginPath(opts.home),
 				mcpConfig: (repo) => this.mcpConfig(repo),
 				slack: (repo) =>
-					this.slackRepos.has(repo) ? this.slack.state() : null,
+					this.slackRepos.has(repo) ? this.slackInbox(repo) : null,
 				workerCwd: join(opts.home, "workers"),
 				models: this.models,
 				get maxTopics() {
@@ -473,10 +474,13 @@ export class Daemon {
 		});
 		this.reviews = new ReviewWatcher({
 			gh: this.gh,
+			recovery: opts.storage.recovery,
 			watching: (repo) =>
 				[...this.subscriptions.values()].some((repos) => repos.has(repo)),
 			broadcast: (repo) => this.broadcast(repo),
+			onRequests: (repo) => this.adviseSlack(repo),
 			log: this.log,
+			now: this.now,
 			pollMs:
 				opts.reviewPollMs ??
 				envNumber("SERENITY_REVIEW_POLL_MS", DEFAULT_REVIEW_POLL_MS),
@@ -484,7 +488,7 @@ export class Daemon {
 		this.prOverview = new PrOverview({
 			storage: opts.storage,
 			gh: this.gh,
-			reviewRequests: (repo) => this.reviews.state(repo).reviewRequests,
+			reviewRequests: (repo) => this.reviews.all(repo),
 			now: this.now,
 		});
 		const models = this.models;
@@ -502,7 +506,7 @@ export class Daemon {
 			},
 			cwd: join(opts.home, "workers"),
 			mcpConfig: slackMcpConfig,
-			reviews: (repo) => this.reviews.state(repo).reviewRequests,
+			reviews: (repo) => this.reviews.all(repo),
 			sendText: async (session, text) =>
 				this.tmux.sendText(await this.requireLivePane(session), text),
 			startSession: (repo, name, brief) =>
@@ -530,9 +534,8 @@ export class Daemon {
 				for (const repo of this.openRepos())
 					if (this.slackRepos.has(repo)) this.broadcast(repo);
 			},
-			onInbox: (items) => {
-				for (const repo of this.openRepos())
-					if (this.slackRepos.has(repo)) this.advisor.onInbox(repo, items);
+			onInbox: () => {
+				for (const repo of this.openRepos()) this.adviseSlack(repo);
 			},
 			log: this.log,
 			now: this.now,
@@ -746,7 +749,7 @@ export class Daemon {
 				this.opts.storage.waits.listSince(repo, this.now() - WAIT_WINDOW_MS),
 			),
 			slack: this.slackRepos.has(repo)
-				? { ...this.slack.state(), suggestions: this.advisor.list(repo) }
+				? { ...this.slackInbox(repo), suggestions: this.advisor.list(repo) }
 				: null,
 			pings: this.master.pings(repo),
 			health: this.health
@@ -754,6 +757,19 @@ export class Daemon {
 				.filter((i) => i.dependency !== "slack" || this.slackRepos.has(repo)),
 			restore: this.restores.get(repo) ?? null,
 		};
+	}
+
+	/** Slack as the repo's map shows it: messages that repeat a GitHub review request are out (ADR 0071). */
+	private slackInbox(repo: string): SlackInbox {
+		const inbox = this.slack.state();
+		return { ...inbox, items: this.reviews.slackItems(repo, inbox.items) };
+	}
+
+	/** Suggestions for the Slack items the repo's map shows. */
+	private adviseSlack(repo: string): void {
+		if (!this.slackRepos.has(repo)) return;
+		const { items, error } = this.slackInbox(repo);
+		if (!error) this.advisor.onInbox(repo, items);
 	}
 
 	/** Repos with a map open. */
@@ -860,8 +876,7 @@ export class Daemon {
 			if (this.slackRepos.has(repo)) {
 				this.slack.watch();
 				// A map opened after the last read still gets its suggestions.
-				const { items, error } = this.slack.state();
-				if (!error) this.advisor.onInbox(repo, items);
+				this.adviseSlack(repo);
 			}
 			return this.state(repo);
 		},
@@ -1122,6 +1137,11 @@ export class Daemon {
 			if (!channelId?.trim() || !ts?.trim())
 				throw new RpcError(RpcErrorCode.InvalidParams, "no Slack message");
 			this.slack.dismiss(channelId, ts);
+			return null;
+		},
+
+		"review.dismiss": ({ repo, number, requestedAt }) => {
+			this.reviews.dismiss(repo, number, requestedAt);
 			return null;
 		},
 
@@ -1567,7 +1587,7 @@ export class Daemon {
 	 * Stops the agent, removes its worktree and its merged branch, and
 	 * archives the node (design 4b). Uncommitted work and unmerged commits
 	 * are kept unless `choices` says to delete what the user was shown (ADR
-	 * 0071). If the worktree or branch cannot be removed, the session stays on
+	 * 0073). If the worktree or branch cannot be removed, the session stays on
 	 * the map, ended, with the reason, and this throws it.
 	 */
 	private async cleanup(
@@ -1633,7 +1653,7 @@ export class Daemon {
 	}
 
 	/**
-	 * The repo's worktrees whose session is over (ADR 0071), with what
+	 * The repo's worktrees whose session is over (ADR 0073), with what
 	 * removing each would do. Those of pinned and live sessions are only
 	 * counted, and ones no session was given are listed apart.
 	 */
@@ -2095,8 +2115,7 @@ export class Daemon {
 				if (on === before.has(repo)) continue;
 				if (on) {
 					this.slack.watch();
-					const { items, error } = this.slack.state();
-					if (!error) this.advisor.onInbox(repo, items);
+					this.adviseSlack(repo);
 				}
 				this.broadcast(repo);
 			}

@@ -1,4 +1,4 @@
-/** Cleanups against real git repos: what is found, what goes, what stays (ADR 0071). */
+/** Cleanups against real git repos: what is found, what goes, what stays (ADR 0073). */
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {

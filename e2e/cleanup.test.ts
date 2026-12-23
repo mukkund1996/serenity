@@ -1,5 +1,5 @@
 /**
- * ADR 0071 end to end: cleaning up a session on the map really removes its
+ * ADR 0073 end to end: cleaning up a session on the map really removes its
  * worktree (the folder and git's entry), work is only deleted by explicit
  * choice, a removal that fails is shown, and `serenity clean` clears what
  * ended sessions left behind.
