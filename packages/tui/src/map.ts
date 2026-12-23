@@ -5,6 +5,9 @@ import {
 	type MasterPermission,
 	mentionSegments,
 	nestedIn,
+	prLabel,
+	type ReviewRequest,
+	reviewAsk,
 	type Session,
 	type SlackItem,
 	type SlackSuggestion,
@@ -29,6 +32,7 @@ import {
 	glyph,
 	MENTION_COLOR,
 	nameColor,
+	PR_LABEL_COLOR,
 	QUEUE_COLOR,
 } from "./theme";
 import {
@@ -75,6 +79,12 @@ export type MasterItem =
 			now: number;
 	  }
 	| {
+			/** A PR that asks for the user's review (ADR 0071). */
+			kind: "review";
+			review: ReviewRequest;
+			now: number;
+	  }
+	| {
 			/** A reply the master wants to send, waiting for y (ADR 0040). */
 			kind: "queued";
 			session: Session;
@@ -89,7 +99,7 @@ export interface MapMaster {
 	/** What the header shows while thinking, e.g. "working 1m05s" (issue #106). */
 	thinkingLabel?: string;
 	error: string | null;
-	/** NEEDS YOU items, Slack's among them, plus permission requests. */
+	/** NEEDS YOU items, review requests and Slack's among them, plus permission requests. */
 	needCount: number;
 	/** Replies in the master's queue (ADR 0040). */
 	queueCount?: number;
@@ -564,6 +574,24 @@ function drawMaster(
 			);
 			if (chips) canvas.text(ix + iw - chips.length, body + 2, chips, DIM);
 		}
+	} else if (m.item?.kind === "review") {
+		const { review, now } = m.item;
+		cursor(body);
+		const when = age(review.requestedAt, now);
+		const col = canvas.text(ix, body, `${prLabel(review)} `, {
+			fg: PR_LABEL_COLOR,
+		});
+		canvas.text(
+			col,
+			body,
+			truncate(reviewAsk(review), ix + iw - col - when.length - 1),
+			{ fg: "whiteBright", bold: true },
+		);
+		canvas.text(ix + iw - when.length, body, when, DIM);
+		canvas.text(ix + 2, body + 1, truncate(review.title, iw - 2), {
+			fg: "white",
+		});
+		canvas.text(ix + 2, body + 2, "o open · x dismiss", DIM);
 	} else if (m.item?.kind === "queued") {
 		const { session, text, reply } = m.item;
 		cursor(body);

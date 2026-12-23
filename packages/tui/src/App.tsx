@@ -19,6 +19,8 @@ import {
 	PINNED,
 	type Ping,
 	preferFanout,
+	prLabel,
+	type ReviewRequest,
 	type Session,
 	type SlackItem,
 	type Suggestion,
@@ -51,7 +53,7 @@ import {
 	Key,
 	MASTER_INPUT,
 	MasterPanel,
-	REVIEW_ROW,
+	REVIEW_NEED,
 	SessionCounts,
 	SessionMaster,
 	SLACK_NEED,
@@ -428,7 +430,8 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 			? completionHint(masterCompletion.completion)
 			: null;
 
-	const github = state?.github ?? { user: null, reviewRequests: [] };
+	/** PRs that ask for the user's review, after the sessions in NEEDS YOU (ADR 0071). */
+	const reviews = state?.github.reviewRequests ?? [];
 	const slack = state?.slack ?? null;
 	/** Slack's mentions and DMs that need the user; they close NEEDS YOU (ADR 0031). */
 	const slackItems = slack?.items ?? [];
@@ -473,6 +476,10 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 					needActionLines(s).length +
 					(onMaster && element === s.id && replyText !== null ? 1 : 0),
 			})),
+			...reviews.map((r) => ({
+				id: `${REVIEW_NEED}${r.number}`,
+				rows: 1 + needLines(r.title, masterInner).length,
+			})),
 			...slackItems.map((m) => ({
 				id: `${SLACK_NEED}${m.id}`,
 				rows:
@@ -495,39 +502,23 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 		conversation,
 		conversationEnd: chatEndAt === -1 ? undefined : chatEndAt + 1,
 		slackError: !!slack?.error,
-		reviews: github.reviewRequests,
 		inputExtra:
 			(masterText === null
 				? 0
 				: inputRows(masterText, masterInner - 2 - PROMPT_W, masterField?.cursor)
 						.length - 1) + (mentionList?.names.length ?? 0),
 	});
-	/** The URL of a row selected in the master: the Slack item or a review request. */
-	const linkOf = (id: string | null): string | null => {
-		if (id?.startsWith(SLACK_NEED))
-			return (
-				slackItems.find((m) => `${SLACK_NEED}${m.id}` === id)?.permalink ?? null
-			);
-		if (id?.startsWith(REVIEW_ROW))
-			return (
-				plan.reviews.find((r) => `${REVIEW_ROW}${r.number}` === id)?.url ?? null
-			);
-		return null;
-	};
 	const card = onMaster ? null : (sessions.find((s) => s.id === node) ?? null);
 	const cardSuggestion = suggestionFor(card?.id);
 
-	/** What ↑↓ w s step through in the master: its requests, NEEDS YOU, Slack, review rows and input. A card only selects its reply row (i). */
+	/** What ↑↓ w s step through in the master: its requests, NEEDS YOU (sessions, review requests, Slack), the queue and input. A card only selects its reply row (i). */
 	const elements: string[] = onMaster
 		? [
 				...permissions.map((p) => `${PERM}${p.id}`),
 				...needs.map((s) => s.id),
+				...reviews.map((r) => `${REVIEW_NEED}${r.number}`),
 				...slackItems.map((m) => `${SLACK_NEED}${m.id}`),
 				...queue.map(({ suggestion }) => queueId(suggestion)),
-				// The map's master box has no PR rows to select.
-				...(zoom === "topics"
-					? plan.reviews.map((r) => `${REVIEW_ROW}${r.number}`)
-					: []),
 				MASTER_INPUT,
 			]
 		: zoom === "map"
@@ -559,7 +550,13 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 		(onMaster && slackItems.find((m) => `${SLACK_NEED}${m.id}` === selected)) ||
 		null;
 	const slackSuggestion = slackSuggestionFor(slackItem?.id);
-	const selectedLink = onMaster ? linkOf(selected) : null;
+	/** The selected review request: o opens the PR, x dismisses it, Enter does both. */
+	const review =
+		(onMaster &&
+			reviews.find((r) => `${REVIEW_NEED}${r.number}` === selected)) ||
+		null;
+	/** What o opens on the selected Slack item or review request. */
+	const selectedLink = slackItem?.permalink ?? review?.url ?? null;
 
 	/** Rows of the archived list shown at once: the screen less its frame, padding and hints. */
 	const archivedHeight = Math.max(3, rows - 8);
@@ -596,16 +593,18 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 							reply,
 							now: Date.now(),
 						}
-					: focused
-						? {
-								kind: "session",
-								session: focused,
-								suggestion: focusedSuggestion
-									? actionLine(suggestionAction(focusedSuggestion, focused))
-									: null,
-								reply,
-							}
-						: null;
+					: review
+						? { kind: "review", review, now: Date.now() }
+						: focused
+							? {
+									kind: "session",
+									session: focused,
+									suggestion: focusedSuggestion
+										? actionLine(suggestionAction(focusedSuggestion, focused))
+										: null,
+									reply,
+								}
+							: null;
 	const layout = (() => {
 		const focusElement = (onMaster ? "card" : selected) as CardElement;
 		if (zoom === "map") {
@@ -622,7 +621,11 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 					thinking: master.status === "thinking",
 					thinkingLabel,
 					error: master.error,
-					needCount: needs.length + permissions.length + slackItems.length,
+					needCount:
+						needs.length +
+						permissions.length +
+						reviews.length +
+						slackItems.length,
 					queueCount: queue.length,
 					slackError: slack?.error ?? null,
 					calmTopics: calm,
@@ -814,11 +817,12 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 	const fail = (e: unknown) =>
 		setNotice(e instanceof Error ? e.message : String(e));
 
-	/** Tab order: the master's permission requests, then NEEDS YOU, Slack, the queue last. Focuses the master. */
+	/** Tab order: the master's permission requests, then NEEDS YOU, review requests, Slack, the queue last. Focuses the master. */
 	const cycleNeeds = (back: boolean) => {
 		const order = [
 			...permissions.map((p) => `${PERM}${p.id}`),
 			...needs.map((s) => s.id),
+			...reviews.map((r) => `${REVIEW_NEED}${r.number}`),
 			...slackItems.map((m) => `${SLACK_NEED}${m.id}`),
 			...queue.map(({ suggestion }) => queueId(suggestion)),
 		];
@@ -851,6 +855,22 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 		);
 	};
 
+	/** x, or Enter (which also opens it), on a review request: gone until it is asked for again (ADR 0071). */
+	const dismissReview = (r: ReviewRequest, open: boolean) => {
+		if (open) openUrl(r.url, setNotice);
+		call("review.dismiss", {
+			repo,
+			number: r.number,
+			requestedAt: r.requestedAt,
+		}).then(
+			() =>
+				setNotice(
+					`dismissed ${prLabel(r)}; back in NEEDS YOU if asked for again`,
+				),
+			fail,
+		);
+	};
+
 	/**
 	 * x on the selected NEEDS YOU or queue item (ADR 0057): it only leaves
 	 * the list. A Slack item is dismissed (0034), a queued reply dropped
@@ -864,6 +884,7 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 		const x = xAction({
 			onMaster,
 			slackItem,
+			review,
 			queued: queued?.suggestion ?? null,
 			permission: focusedPermission,
 			session: focused,
@@ -871,6 +892,8 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 		switch (x.kind) {
 			case "slack":
 				return dismissSlack(x.item, false);
+			case "review":
+				return dismissReview(x.review, false);
 			case "queued":
 				return void call("suggestion.decline", { id: x.suggestion.id }).catch(
 					fail,
@@ -904,14 +927,14 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 	/**
 	 * Enter on a card attaches it; inside the master it acts on the selected
 	 * element. A NEEDS YOU item is a notification seen (ADR 0050): a Slack
-	 * item is dismissed and opened, a session dismissed, unless it waits on
+	 * item or review request is dismissed and opened, a session dismissed, unless it waits on
 	 * the user: then Enter attaches, to answer it.
 	 */
 	const activate = () => {
 		if (!onMaster) return card ? attach(card) : undefined;
 		if (selected === MASTER_INPUT) return setMasterText("");
 		if (slackItem) return dismissSlack(slackItem, true);
-		if (selectedLink) return openUrl(selectedLink, setNotice);
+		if (review) return dismissReview(review, true);
 		if (!focused) return;
 		if (focused.status === "waiting") return attach(focused);
 		call("session.dismiss", { id: focused.id }).then(
@@ -1309,6 +1332,9 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 				return;
 			}
 
+			// A review request has no ◆ line to run, edit or decline.
+			if (review && ["y", "e", "n"].includes(input)) return;
+
 			// y sends a queued reply, e edits it, n (or x, above) drops it, Enter shows it in full (ADR 0040).
 			if (queued) {
 				const { suggestion } = queued;
@@ -1600,6 +1626,7 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 							master={master}
 							calmTopics={calm}
 							plan={plan}
+							reviews={reviews}
 							slack={slack}
 							focused={onMaster}
 							selected={onMaster ? selected : null}

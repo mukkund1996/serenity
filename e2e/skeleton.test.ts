@@ -1082,27 +1082,6 @@ step(
 );
 
 step(
-	"once polled, the master lists the PRs waiting for my review",
-	async () => {
-		writeFileSync(
-			join(ghDir(), "review-requests.json"),
-			JSON.stringify([
-				{
-					number: 41,
-					url: "https://github.com/o/demo/pull/41",
-					title: "Retry gh calls",
-					author: { login: "ana" },
-					updatedAt: new Date().toISOString(),
-				},
-			]),
-		);
-		await waitFor(/REVIEW 1/);
-		expect(screen()).toMatch(/#41 Retry gh calls\s+@ana now/);
-	},
-	STEP_TIMEOUT,
-);
-
-step(
 	"a squash-merged PR finishes the session; cleanup deletes the branch git calls unmerged",
 	async () => {
 		const worktree = join(dir, "repos", "demo-shipit");
@@ -1406,10 +1385,8 @@ step(
 const needCount = () =>
 	Number(screen().match(/(\d+) things? needs? you/)?.[1] ?? 0);
 
-const selectedRow = () =>
-	screen()
-		.split("\n")
-		.find((line) => line.includes("▸")) ?? "";
+/** The selected row, up to the panel's edge: a card beside it is not part of it. */
+const selectedRow = () => screen().match(/▸[^┃\n]*/)?.[0] ?? "";
 
 /** Goes into the master and steps down NEEDS YOU to the item whose row shows `name`. */
 async function selectNeed(name: string): Promise<void> {
@@ -1492,6 +1469,85 @@ step(
 		expect(needCount()).toBe(before);
 		expect(screen()).not.toContain("Pick a release date");
 		writeFileSync(slackFixture(), "[]");
+		keys("Escape");
+	},
+	STEP_TIMEOUT,
+);
+
+/** A PR that asks "me" for a review, as GitHub's GraphQL answers. */
+function reviewRequest(number: number, title: string, askedAt: number) {
+	const requestedReviewer = { login: "me" };
+	const createdAt = new Date(askedAt).toISOString();
+	return {
+		number,
+		url: `https://github.com/o/demo/pull/${number}`,
+		title,
+		createdAt,
+		author: { login: "bo" },
+		reviewRequests: { nodes: [{ requestedReviewer }] },
+		timelineItems: {
+			nodes: [{ createdAt, actor: { login: "ana" }, requestedReviewer }],
+		},
+	};
+}
+
+step(
+	"a GitHub review request joins NEEDS YOU, its Slack message does not; x dismisses it until it is asked for again (ADR 0071)",
+	async () => {
+		const requests = (...prs: unknown[]) =>
+			writeFileSync(join(ghDir(), "review-requests.json"), JSON.stringify(prs));
+		const before = needCount();
+		const asked = Date.now() - 3600_000;
+		requests(reviewRequest(41, "Retry gh calls", asked));
+		await waitFor(/PR #41 ana asks for your review +1h/);
+		expect(screen()).toContain("Retry gh calls");
+		expect(screen()).not.toMatch(/REVIEW \d/);
+		expect(needCount()).toBe(before + 1);
+
+		// Slack repeats #41, and asks for a review GitHub does not list.
+		const ts = (n: number) => `${Math.floor(Date.now() / 1000)}.000${n}00`;
+		writeFileSync(
+			slackFixture(),
+			JSON.stringify([
+				{
+					...slackMessage(ts(4), ts(4), "Review the retry PR"),
+					reviewOf: ["https://github.com/o/demo/pull/41"],
+				},
+				{
+					...slackMessage(ts(5), ts(5), "Review the other PR"),
+					reviewOf: ["https://github.com/o/other/pull/3"],
+				},
+			]),
+		);
+		await until(() => needCount() === before + 2, "one Slack item");
+		// Five items fit; selecting it scrolls it into view.
+		await selectNeed("Dana");
+		expect(screen()).toContain("Review the other PR");
+		expect(screen()).not.toContain("Review the retry PR");
+
+		await selectNeed("PR #41");
+		keys("x");
+		await waitFor(/dismissed PR #41/);
+		await until(() => needCount() === before + 1, "the request to go");
+		// A later read lists it still, with a new title after a push.
+		requests(reviewRequest(41, "Retry gh calls twice", asked));
+		await Bun.sleep(3000);
+		expect(needCount()).toBe(before + 1);
+		expect(screen()).not.toContain("PR #41 ana");
+
+		requests(reviewRequest(41, "Retry gh calls twice", Date.now()));
+		await waitFor(/PR #41 ana asks for your review +now/);
+		expect(needCount()).toBe(before + 2);
+
+		// Reviewed: it goes, and its Slack message stays out.
+		requests();
+		await until(() => needCount() === before + 1, "the reviewed PR to go");
+		await Bun.sleep(1500);
+		expect(needCount()).toBe(before + 1);
+		expect(screen()).toContain("Review the other PR");
+		expect(screen()).not.toContain("Review the retry PR");
+		writeFileSync(slackFixture(), "[]");
+		await until(() => needCount() === before, "the Slack item to clear");
 		keys("Escape");
 	},
 	STEP_TIMEOUT,

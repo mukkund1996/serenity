@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import type { MasterPermission, SlackItem } from "@serenity/core";
+import type {
+	MasterPermission,
+	ReviewRequest,
+	SlackItem,
+} from "@serenity/core";
 import { makeSession, makeSuggestion } from "@serenity/core/testing";
 import { xAction } from "../src/dismiss";
 
 const none = {
 	slackItem: null,
+	review: null,
 	queued: null,
 	permission: null,
 	session: null,
@@ -16,6 +21,7 @@ const permission: MasterPermission = {
 	detail: "npm test",
 	at: 1,
 };
+const review = { number: 41 } as ReviewRequest;
 const slackItem = { id: "m1", author: "Dana" } as SlackItem;
 
 describe("x on the master only dismisses (ADR 0057)", () => {
@@ -31,6 +37,10 @@ describe("x on the master only dismisses (ADR 0057)", () => {
 			"permission",
 		);
 		expect(xAction({ ...none, onMaster: true, slackItem }).kind).toBe("slack");
+		expect(xAction({ ...none, onMaster: true, review })).toEqual({
+			kind: "review",
+			review,
+		});
 		const queued = makeSuggestion({ source: "chat" });
 		expect(xAction({ ...none, onMaster: true, queued }).kind).toBe("queued");
 	});

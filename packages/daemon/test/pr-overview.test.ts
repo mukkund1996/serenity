@@ -88,7 +88,16 @@ test("joins gh's open PRs with the map's sessions and the polled review requests
 	storage.sessions.put(
 		makeSession({ repo: REPO, name: "mine-s", branch: "mine" }),
 	);
-	reviews = [{ number: 5, url: "u", title: "t", author: "ana", updatedAt: 0 }];
+	reviews = [
+		{
+			number: 5,
+			url: "u",
+			title: "t",
+			author: "ana",
+			requestedBy: "ana",
+			requestedAt: 0,
+		},
+	];
 	const out = await overview.answer(REPO, null);
 	expect(out.isError).toBeUndefined();
 	expect(out.text).toContain("Needs you (1):\n- #5 ");

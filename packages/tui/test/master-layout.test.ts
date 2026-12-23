@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { MasterMessage, ReviewRequest } from "@serenity/core";
+import type { MasterMessage } from "@serenity/core";
 import {
 	conversationWindow,
+	type MasterPlan,
 	type MasterPlanInput,
 	needLines,
 	planMaster,
@@ -12,14 +13,10 @@ import {
 	wrappedRows,
 } from "../src/master-layout";
 
-const review = (number: number): ReviewRequest => ({
-	number,
-	url: `u${number}`,
-	title: `t${number}`,
-	author: "ana",
-	updatedAt: 0,
-});
-/** 1 need item (2 rows), no conversation: 2 + 4 + 1 + 4 + 3 = 14 fixed rows. */
+/**
+ * 1 need item (2 rows) and 3 one-line messages: 2 + 4 + 1 + 2 + 4 = 13 fixed
+ * rows, and 5 for all three messages. With 4, the oldest gives way.
+ */
 function input(height: number, more: Partial<MasterPlanInput> = {}) {
 	return {
 		height,
@@ -27,37 +24,33 @@ function input(height: number, more: Partial<MasterPlanInput> = {}) {
 		empty: false,
 		needs: [{ id: "n1", rows: 2 }],
 		selected: null,
-		conversation: [],
+		conversation: chat(3),
 		slackError: false,
-		reviews: [review(1), review(2), review(3)],
 		...more,
 	};
 }
 
-describe("planMaster", () => {
-	test("with room for everything, every section shows in full", () => {
-		expect(planMaster(input(60)).reviews).toHaveLength(3);
-	});
+/** How many messages the plan has room for. */
+const messages = (plan: MasterPlan) =>
+	plan.conversation.end - plan.conversation.start;
 
-	test("the rows left go to REVIEW, trimmed to fit", () => {
-		// 14 fixed; 5 for REVIEW.
-		expect(planMaster(input(14 + 5)).reviews).toHaveLength(3);
-		expect(planMaster(input(14 + 4)).reviews).toHaveLength(2);
-		expect(planMaster(input(14 + 2)).reviews).toHaveLength(0);
+describe("planMaster", () => {
+	test("the rows NEEDS YOU leaves go to the conversation", () => {
+		expect(messages(planMaster(input(60)))).toBe(3);
+		expect(messages(planMaster(input(13 + 5)))).toBe(3);
+		expect(messages(planMaster(input(13 + 4)))).toBe(2);
 	});
 
 	test("NEEDS YOU items are a blank row apart", () => {
-		const two = input(14 + 2 + 1 + 5, {
+		const two = input(13 + 2 + 1 + 5, {
 			needs: [
 				{ id: "n1", rows: 2 },
 				{ id: "n2", rows: 2 },
 			],
 		});
-		// 14 fixed, the second item and its gap; 5 left for REVIEW.
-		expect(planMaster(two).reviews).toHaveLength(3);
-		expect(planMaster({ ...two, height: two.height - 1 }).reviews).toHaveLength(
-			2,
-		);
+		// 13 fixed, the second item and its gap; 5 left for the conversation.
+		expect(messages(planMaster(two))).toBe(3);
+		expect(messages(planMaster({ ...two, height: two.height - 1 }))).toBe(2);
 	});
 
 	test("an item's ask and suggestion wrap to two lines instead of being cut", () => {
@@ -77,7 +70,7 @@ describe("planMaster", () => {
 			}),
 		);
 		expect(plan.needs).toEqual({ start: 1, count: 5, hidden: 1 });
-		expect(plan.reviews).toHaveLength(0);
+		expect(messages(plan)).toBe(1);
 	});
 });
 
@@ -90,30 +83,25 @@ test("wrappedRows wraps on words and breaks words longer than a line", () => {
 });
 
 test("a Slack error takes one row under the status line", () => {
-	expect(planMaster(input(14 + 5)).reviews).toHaveLength(3);
-	expect(planMaster(input(14 + 5, { slackError: true })).reviews).toHaveLength(
-		2,
-	);
+	expect(messages(planMaster(input(13 + 5, { slackError: true })))).toBe(2);
+	expect(messages(planMaster(input(13 + 6, { slackError: true })))).toBe(3);
 });
 
-test("NEEDS YOU shows before the first session, for Slack's items", () => {
-	// 2 + 4 + 3 empty state, 2 + 2 for the one item: 13; 5 for REVIEW.
-	const empty = input(13 + 5, { empty: true });
-	expect(planMaster(empty).reviews).toHaveLength(3);
-	expect(planMaster({ ...empty, height: 13 + 4 }).reviews).toHaveLength(2);
+test("NEEDS YOU shows before the first session, for review requests and Slack", () => {
+	const plan = planMaster(input(13, { empty: true }));
+	expect(plan.needs).toEqual({ start: 0, count: 1, hidden: 0 });
+	expect(messages(plan)).toBe(0);
 });
 
 describe("the queue", () => {
 	const items = (n: number) =>
 		Array.from({ length: n }, (_, i) => ({ id: `q${i}`, rows: 1 }));
 
-	test("takes its header and one row per reply, before REVIEW", () => {
-		// 14 fixed, the queue's header and 2 rows; 5 left for REVIEW.
-		const two = input(14 + 4 + 5, { queue: items(2) });
-		expect(planMaster(two).reviews).toHaveLength(3);
-		expect(planMaster({ ...two, height: two.height - 1 }).reviews).toHaveLength(
-			2,
-		);
+	test("takes its header and one row per reply", () => {
+		// 13 fixed, the queue's header and 2 rows; 5 left for the conversation.
+		const two = input(13 + 4 + 5, { queue: items(2) });
+		expect(messages(planMaster(two))).toBe(3);
+		expect(messages(planMaster({ ...two, height: two.height - 1 }))).toBe(2);
 		expect(planMaster(two).queue).toEqual({ start: 0, count: 2, hidden: 0 });
 	});
 
@@ -207,16 +195,14 @@ describe("the conversation window (ADR 0041)", () => {
 		});
 	});
 
-	test("planMaster places the window and its hint rows before REVIEW", () => {
-		// 14 fixed with the empty hint; 3 messages, 2 gaps and "↑ 4 more" take 6.
-		const plan = planMaster(input(14 - 1 + 6 + 5, { conversation: chat(7) }));
+	test("planMaster places the window and its hint rows", () => {
+		// 13 fixed; 3 messages, 2 gaps and "↑ 4 more" take 6.
+		const plan = planMaster(input(13 + 6, { conversation: chat(7) }));
 		expect(plan.conversation).toEqual({ start: 4, end: 7, older: 4, newer: 0 });
-		expect(plan.reviews).toHaveLength(3);
-		const back = planMaster(
-			input(14 - 1 + 7 + 5, { conversation: chat(7), conversationEnd: 5 }),
-		);
 		// "↓ 2 newer" takes a row too.
+		const back = planMaster(
+			input(13 + 7, { conversation: chat(7), conversationEnd: 5 }),
+		);
 		expect(back.conversation).toEqual({ start: 2, end: 5, older: 2, newer: 2 });
-		expect(back.reviews).toHaveLength(3);
 	});
 });

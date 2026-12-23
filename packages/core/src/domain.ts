@@ -1,5 +1,6 @@
 import type { DependencyIssue } from "./health";
-import type { GithubState, PrInfo } from "./pr";
+import type { PrInfo } from "./pr";
+import type { GithubState } from "./review-requests";
 import type { SlackState } from "./slack";
 
 export const VERSION = "0.14.0"; // x-release-please-version
@@ -386,7 +387,7 @@ export interface RepoState {
 	conversation: MasterMessage[];
 	permissions: MasterPermission[];
 	master: MasterState;
-	/** Review requests and the gh user, for the master panel. */
+	/** The gh user, and the review requests in NEEDS YOU (ADR 0071). */
 	github: GithubState;
 	/** Plan usage; null until a session's status line has reported it. */
 	usage: Usage | null;

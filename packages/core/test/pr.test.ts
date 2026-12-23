@@ -6,7 +6,6 @@ import {
 	type PrInfo,
 	parseCodeowners,
 	parsePr,
-	parseReviewRequests,
 	prHeads,
 	prLabel,
 	prStatus,
@@ -169,32 +168,6 @@ src/api/     @dave @o/api-team
 });
 
 describe("the master's GitHub", () => {
-	test("review requests: newest updated first, at most three, junk dropped", () => {
-		const item = (number: number, updatedAt: string) => ({
-			number,
-			url: `https://github.com/o/r/pull/${number}`,
-			title: `t${number}`,
-			author: { login: "ana" },
-			updatedAt,
-		});
-		const parsed = parseReviewRequests([
-			item(1, "2026-10-20T10:00:00Z"),
-			item(2, "2026-10-25T10:00:00Z"),
-			{ title: "no number" },
-			item(3, "2026-10-22T10:00:00Z"),
-			item(4, "2026-10-24T10:00:00Z"),
-		]);
-		expect(parsed.map((r) => r.number)).toEqual([2, 4, 3]);
-		expect(parsed[0]).toEqual({
-			number: 2,
-			url: "https://github.com/o/r/pull/2",
-			title: "t2",
-			author: "ana",
-			updatedAt: Date.parse("2026-10-25T10:00:00Z"),
-		});
-		expect(parseReviewRequests({})).toEqual([]);
-	});
-
 	test("my PRs: open, mine, one row per PR, newest first, never archived", () => {
 		const pr = (number: number, more: Partial<PrInfo> = {}): PrInfo => ({
 			number,

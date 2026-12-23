@@ -16,6 +16,7 @@ export * from "./pr-overview";
 export * from "./private";
 export * from "./respawn";
 export * from "./retry";
+export * from "./review-requests";
 export * from "./rpc";
 export * from "./self";
 export * from "./session-name";

@@ -9,6 +9,7 @@ import type {
 	Usage,
 	Wait,
 } from "./domain";
+import type { ReviewRecords } from "./review-requests";
 import { type SlackDismissal, slackMessageKey } from "./slack";
 
 /**
@@ -87,6 +88,8 @@ export interface RecoveryState {
 	attached: Attachment[];
 	/** `session:pr` pairs already offered a reviewer, so a decline sticks. */
 	offeredReviews: string[];
+	/** repo → its PRs that asked for the user's review, dismissals included (ADR 0071). */
+	reviewRequests: Record<string, ReviewRecords>;
 	/** The first-boot tutorial ran, or was skipped; it never runs again (ADR 0062). */
 	onboarding: Onboarded;
 	/** The first-boot Setup panel was closed; it doesn't open again (ADR 0065). */
