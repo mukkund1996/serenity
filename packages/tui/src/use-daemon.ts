@@ -17,6 +17,13 @@ export interface DaemonConnection {
 	call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>>;
 }
 
+/** Deleting a worktree full of build output can take minutes; a timeout would read as a failure. */
+const REMOVAL_MS = 10 * 60_000;
+const SLOW_CALLS: Partial<Record<Method, number>> = {
+	"session.cleanup": REMOVAL_MS,
+	"suggestion.accept": REMOVAL_MS,
+};
+
 /** Subscribes to one repo's state and keeps reconnecting if the daemon goes away. */
 export function useDaemon(
 	home: string,
@@ -52,7 +59,9 @@ export function useDaemon(
 		): Promise<Result<M>> => {
 			const peer = await linkRef.current?.waitForPeer();
 			if (!peer) throw new Error("not sent: daemon unreachable");
-			return peer.request(method, params, { timeoutMs: 30_000 });
+			return peer.request(method, params, {
+				timeoutMs: SLOW_CALLS[method] ?? 30_000,
+			});
 		},
 		[],
 	);

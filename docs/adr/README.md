@@ -13,9 +13,9 @@ The screen specs live on the design canvas ([source](https://claude.ai/artifact/
 | [0005](0005-daemon-and-json-rpc.md) | Background daemon, JSON-RPC over a unix socket, scoped per repo | Amended by 0043, 0045 |
 | [0006](0006-status-from-hooks.md) | Session status from Claude Code hooks, plus an exit report | Amended by 0044, 0060 |
 | [0007](0007-master-roles-and-models.md) | Master = Opus stream + Haiku/Sonnet one-shot workers via the claude CLI | Amended by 0046, 0047 |
-| [0008](0008-master-proposes-via-mcp.md) | Master only proposes; MCP tools for the Opus chat only | Amended by 0046, 0060 |
+| [0008](0008-master-proposes-via-mcp.md) | Master only proposes; MCP tools for the Opus chat only | Amended by 0046, 0060, 0073 |
 | [0009](0009-storage-interface-sqlite.md) | SQLite behind a swappable storage interface | Accepted |
-| [0010](0010-worktrees-beside-repo.md) | New worktrees live beside the repo | Amended by 0058 |
+| [0010](0010-worktrees-beside-repo.md) | New worktrees live beside the repo | Amended by 0058, 0073 |
 | [0011](0011-pr-status-via-gh.md) | PR status via `gh`, refreshed on events | Amended by 0043, 0055, 0061, 0071 |
 | [0012](0012-ux-decisions.md) | UX decisions not covered by the canvas | Amended by 0058, 0071 |
 | [0013](0013-testing-strategy.md) | Testing strategy | Accepted |
@@ -50,7 +50,7 @@ The screen specs live on the design canvas ([source](https://claude.ai/artifact/
 | [0042](0042-master-shows-three-eased-pulse-text-fields-edit.md) | The master shows three messages, its scroll hints grey; the pulse is one eased swell, not three blinks; text fields edit at a cursor like a terminal line | Accepted |
 | [0043](0043-dependency-retries-and-health.md) | gh, git and tmux calls retry with backoff and jitter, transient errors only, never anything unsafe twice; the map reconnects on its own (yellow, red after 15 s); dependencies failing call after call show as header badges | Amended by 0055 |
 | [0044](0044-claude-restarts-in-its-pane.md) | Any claude exit serenity did not cause restarts it in the same pane with `--resume`, backing off 1–16 s; a sixth exit in 10 min, or one before it started, leaves the session dead with the reason | Amended by 0070 |
-| [0045](0045-daemon-supervisor-crash-reports-recovery.md) | A supervisor restarts the daemon, crashes become deduped GitHub issues, and state survives a restart | Amended by 0070 |
+| [0045](0045-daemon-supervisor-crash-reports-recovery.md) | A supervisor restarts the daemon, crashes become deduped GitHub issues, and state survives a restart | Amended by 0070, 0073 |
 | [0046](0046-master-survives-crashes-hangs-and-restarts.md) | The master survives crashes, hangs and daemon restarts: an outbox per repo, a 3-minute watchdog (5 until #106), restart with `--resume` and re-send, its state in SQLite, tools that answer within 2 minutes | Accepted, revised 2026-11-05 |
 | [0047](0047-finer-topics-moves-wait.md) | Finer topics: named for a feature or area, a new one for clearly distinct work; near-duplicate names join their topic; a topic move waits while the session works or the user types; `set_topic` stays immediate | Amended by 0063 |
 | [0048](0048-at-new-starts-sessions-from-a-brief.md) | `@new <brief>` starts sessions at once, the master choosing the split, names and prompts; command words are never session names and lead the `@` list | Amended by 0063 |
@@ -78,6 +78,7 @@ The screen specs live on the design canvas ([source](https://claude.ai/artifact/
 | [0070](0070-restore-sessions-after-a-restart.md) | Sessions lost with the tmux server (a reboot, a shutdown, `tmux kill-server`), told apart from closed panes by the server's recorded pid and start time, come back with `claude --resume` in their folder when their map opens, staggered, idempotent; `restoreSessions` (settings panel) turns it off | Accepted |
 | [0071](0071-github-review-requests-in-needs-you.md) | PRs that ask for your review are NEEDS YOU items read from GitHub every minute (who asks, when; `o` opens, `x` dismisses until asked again); no REVIEW section; a Slack message that only asks for a review GitHub already lists in this repo is left out | Accepted |
 | [0072](0072-closing-a-slack-item-closes-its-conversation.md) | Closing a Slack item in NEEDS YOU closes its thread, or its whole DM, up to that moment; only a message sent later shows | Accepted |
+| [0073](0073-cleanup-removes-the-worktree.md) | Confirming a cleanup removes the worktree folder and git's entry, ignored files and all, and checks it; uncommitted work and unmerged commits are listed and kept unless `d` / `b` choose to delete exactly what was shown; a failed removal shows its reason and path and keeps the session on the map; `serenity clean` lists and removes what ended sessions left; nothing is deleted in the background | Accepted |
 
 ## System at a glance
 

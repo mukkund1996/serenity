@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import {
 	actionLine,
@@ -136,11 +137,12 @@ type Overlay =
 			plan: CleanupPlan;
 			/** Set when confirming a master suggestion rather than an `x`. */
 			suggestionId: string | null;
-			busy: boolean;
+			/** What it is doing; keys wait meanwhile. */
+			busy: string | null;
 			error: string | null;
 	  }
 	| { kind: "kill"; sessionId: string; busy: boolean; error: string | null }
-	| { kind: "archived"; scroll: number }
+	| { kind: "archived"; scroll: number; onDisk: Set<string> }
 	| { kind: "replies"; selected: number }
 	| {
 			kind: "import";
@@ -559,7 +561,7 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 	const selectedLink = slackItem?.permalink ?? review?.url ?? null;
 
 	/** Rows of the archived list shown at once: the screen less its frame, padding and hints. */
-	const archivedHeight = Math.max(3, rows - 8);
+	const archivedHeight = Math.max(3, rows - 9);
 	const archived = useMemo(() => archivedRows(allSessions), [allSessions]);
 	/**
 	 * The master panel sits in the centre of the topics zoom, topics on both
@@ -945,7 +947,11 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 		);
 	};
 
-	const openConfirm = async (session: Session, suggestionId: string | null) => {
+	const openConfirm = async (
+		session: Session,
+		suggestionId: string | null,
+		error: string | null = null,
+	) => {
 		try {
 			const plan = await call("session.cleanupPlan", { id: session.id });
 			setOverlay({
@@ -953,8 +959,8 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 				sessionId: session.id,
 				plan,
 				suggestionId,
-				busy: false,
-				error: null,
+				busy: null,
+				error,
 			});
 		} catch (e) {
 			fail(e);
@@ -969,14 +975,20 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 		}
 		try {
 			const plan = await call("session.cleanupPlan", { id: session.id });
-			if (plan.safe) await call("suggestion.accept", { id: suggestion.id });
-			else
+			if (plan.safe) {
+				try {
+					await call("suggestion.accept", { id: suggestion.id });
+				} catch (e) {
+					// A removal that failed needs its reason and path in full.
+					await openConfirm(session, null, (e as Error).message);
+				}
+			} else
 				setOverlay({
 					kind: "confirm",
 					sessionId: session.id,
 					plan,
 					suggestionId: suggestion.id,
-					busy: false,
+					busy: null,
 					error: null,
 				});
 		} catch (e) {
@@ -1075,7 +1087,7 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 
 			const busy =
 				(overlay?.kind === "confirm" || overlay?.kind === "kill") &&
-				overlay.busy;
+				!!overlay.busy;
 			if (toMasterKey && !busy) {
 				setOverlay(null);
 				setSearch(null);
@@ -1091,15 +1103,56 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 			if (overlay?.kind === "confirm") {
 				if (overlay.busy) return;
 				if (input === "n" || key.escape) return setOverlay(null);
+				const { plan, sessionId, suggestionId } = overlay;
+				/** Shows the plan again, with these choices, checked anew. */
+				const replan = (
+					choices: CleanupPlan["choices"],
+					error: string | null,
+					from: string | null,
+				) =>
+					call("session.cleanupPlan", { id: sessionId, choices }).then(
+						(next) =>
+							setOverlay({
+								...overlay,
+								plan: next,
+								suggestionId: from,
+								busy: null,
+								error,
+							}),
+						(e: Error) =>
+							setOverlay({
+								...overlay,
+								suggestionId: from,
+								busy: null,
+								error: error ?? e.message,
+							}),
+					);
+				const { discardChanges, deleteBranch } = plan.choices;
+				const toggled =
+					input === "d" && plan.canDiscard
+						? { discardChanges: !discardChanges, deleteBranch: false }
+						: input === "b" && plan.canDeleteBranch
+							? { discardChanges, deleteBranch: !deleteBranch }
+							: null;
+				if (toggled) {
+					setOverlay({ ...overlay, busy: "checking…", error: null });
+					return void replan(toggled, null, suggestionId);
+				}
 				if (input !== "y") return;
-				setOverlay({ ...overlay, busy: true, error: null });
-				const run = overlay.suggestionId
-					? call("suggestion.accept", { id: overlay.suggestionId })
-					: call("session.cleanup", { id: overlay.sessionId });
+				setOverlay({ ...overlay, busy: "cleaning up…", error: null });
+				const choices = { ...plan.choices, seen: plan.seen };
+				const run = suggestionId
+					? call("suggestion.accept", { id: suggestionId, choices })
+					: call("session.cleanup", { id: sessionId, choices });
 				run.then(
 					() => setOverlay(null),
+					// Back to keeping everything, with why it failed; the suggestion is spent.
 					(e: Error) =>
-						setOverlay({ ...overlay, busy: false, error: e.message }),
+						replan(
+							{ discardChanges: false, deleteBranch: false },
+							e.message,
+							null,
+						),
 				);
 				return;
 			}
@@ -1391,7 +1444,20 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 				case "N":
 					return setOverlay({ kind: "new" });
 				case "H":
-					return setOverlay({ kind: "archived", scroll: 0 });
+					return setOverlay({
+						kind: "archived",
+						scroll: 0,
+						onDisk: new Set(
+							allSessions
+								.filter(
+									(s) =>
+										s.status === "archived" &&
+										s.worktree &&
+										existsSync(s.worktree),
+								)
+								.map((s) => s.id),
+						),
+					});
 				case "I":
 					Promise.all([
 						call("session.discover", { repo }),
@@ -1762,6 +1828,7 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 				<Centered rows={rows}>
 					<ArchivedList
 						rows={archived}
+						onDisk={overlay.onDisk}
 						scroll={overlay.scroll}
 						height={archivedHeight}
 						width={Math.min(80, columns - 4)}

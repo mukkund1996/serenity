@@ -61,6 +61,8 @@ export async function run(
 		cwd?: string;
 		env?: Record<string, string>;
 		retry?: boolean | RetryPolicy;
+		/** Keep stdout as it is; leading spaces matter in `git status`. */
+		raw?: boolean;
 	} = {},
 ): Promise<string> {
 	const once = () => runOnce(command, opts);
@@ -91,7 +93,7 @@ export async function run(
 
 async function runOnce(
 	command: string[],
-	opts: { cwd?: string; env?: Record<string, string> },
+	opts: { cwd?: string; env?: Record<string, string>; raw?: boolean },
 ): Promise<string> {
 	const proc = Bun.spawn(command, {
 		cwd: opts.cwd,
@@ -106,5 +108,5 @@ async function runOnce(
 		proc.exited,
 	]);
 	if (exitCode !== 0) throw new CommandError(command, exitCode, stderr);
-	return stdout.trim();
+	return opts.raw ? stdout : stdout.trim();
 }
