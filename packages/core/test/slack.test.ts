@@ -8,6 +8,7 @@ import {
 	relatedSessions,
 	SLACK_LOGIN_HINT,
 	type SlackItem,
+	slackClosed,
 	slackContext,
 	slackInboxPrompt,
 	slackMessageKey,
@@ -141,17 +142,57 @@ test("the inbox prompt asks for mentions and DMs that need action, and few", () 
 test("the inbox prompt skips dismissed messages from the last week", () => {
 	const now = Date.UTC(2026, 9, 28);
 	const recent = String(now / 1000 - 3600);
-	const old = String(now / 1000 - 8 * 24 * 3600);
+	const longAgo = now - 8 * 24 * 3600_000;
 	const prompt = slackInboxPrompt(now, [
-		{ channelId: "C1", ts: recent, at: now },
-		{ channelId: "C2", ts: old, at: now },
+		{ channelId: "C1", ts: recent, threadTs: "1.5", at: now },
+		{ channelId: "C2", ts: "1.0", threadTs: "1.0", at: longAgo },
 	]);
 	expect(prompt).toContain("dismissed");
-	expect(prompt).toContain(`C1 ${recent}`);
+	expect(prompt).toContain(`C1 1.5 ${now / 1000}.000000`);
 	expect(prompt).not.toContain("C2");
 	expect(prompt).toContain(
-		"a newer message in the same thread or DM still counts",
+		"A later message counts only when it asks for something itself",
 	);
+});
+
+test("a reply's link names its thread when the model does not", () => {
+	const inbox = parseSlackInbox({
+		access: "ok",
+		problem: null,
+		items: [
+			item({
+				ts: "1730000500.000100",
+				threadTs: "1730000500.000100",
+				permalink:
+					"https://x.slack.com/archives/C1/p1730000500000100?thread_ts=1730000000.000100&cid=C1",
+			}),
+		],
+	});
+	expect(inbox?.items[0]?.id).toBe("C1:1730000000.000100");
+});
+
+test("a dismissal without a thread covers its message, its replies and its DM", () => {
+	const items = (over: Record<string, unknown>) =>
+		parseSlackInbox({ access: "ok", problem: null, items: [item(over)] })
+			?.items ?? [];
+	const closed = (over: Record<string, unknown>, channelId = "C1") =>
+		items({ channelId, ...over }).map((i) =>
+			slackClosed(i, [
+				{
+					channelId,
+					ts: "1730000000.000100",
+					threadTs: null,
+					at: 1730001000_000,
+				},
+			]),
+		);
+	expect(closed({})).toEqual([true]);
+	expect(closed({ ts: "1730000500.000100" })).toEqual([true]);
+	const other = { ts: "1730000500.000100", threadTs: "1730000500.000100" };
+	expect(closed({ ...other })).toEqual([false]);
+	expect(closed({ ...other }, "D1")).toEqual([true]);
+	// A group DM's id can look like a channel's.
+	expect(closed({ ...other, reason: "dm" })).toEqual([true]);
 });
 
 test("a message's key is its channel and ts", () => {

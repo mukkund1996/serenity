@@ -27,7 +27,7 @@ You can change the models with `models` in `~/.config/serenity/config.json`.
 
 The state directory is `~/.local/state/serenity`. If they are set, `$XDG_STATE_HOME/serenity` or `$SERENITY_HOME` is used instead. Only you can read it: serenity makes the folder `0700` and the files below `0600`. It holds:
 
-- `serenity.db` (SQLite): your sessions and their summaries, prompts and last replies, the master chat conversation, suggestions, and how long sessions waited on you. For Slack it keeps only the messages you dismissed, as a channel ID and timestamp ([ADR 0034](docs/adr/0034-dismiss-slack-items.md)). The Slack inbox and Slack suggestions stay in memory. For PRs that asked for your review it keeps the repo and number, when it last saw the request, and which one you dismissed.
+- `serenity.db` (SQLite): your sessions and their summaries, prompts and last replies, the master chat conversation, suggestions, and how long sessions waited on you. For Slack it keeps only the messages you dismissed, as a channel ID, message and thread timestamps, and when you dismissed them ([ADR 0034](docs/adr/0034-dismiss-slack-items.md), [0072](docs/adr/0072-closing-a-slack-item-closes-its-conversation.md)). The Slack inbox and Slack suggestions stay in memory. For PRs that asked for your review it keeps the repo and number, when it last saw the request, and which one you dismissed.
 - `daemon.log`, `crash-reports/`, and `handovers/` (handover docs copied out of session worktrees).
 - Files serenity writes for Claude Code: `claude-hooks.json`, `master-plugin/`, and the `workers/` folder where one-shot model calls run.
 

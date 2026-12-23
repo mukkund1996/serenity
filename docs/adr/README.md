@@ -39,7 +39,7 @@ The screen specs live on the design canvas ([source](https://claude.ai/artifact/
 | [0031](0031-slack-joins-needs-you.md) | Slack joins NEEDS YOU: only mentions and DMs that need an action, at most three; no SLACK section, `[` `]` back to topics | Amended by 0050, 0071 |
 | [0032](0032-master-watches-sessions.md) | The master reads status on demand and watches sessions; hook status is checked against Claude's own | Amended by 0046 |
 | [0033](0033-master-starts-sessions-from-a-brief.md) | The master starts sessions from a brief with `create_session` | Accepted |
-| [0034](0034-dismiss-slack-items.md) | `x` dismisses a Slack item from NEEDS YOU for good, by message; a newer message in its thread shows again | Amended by 0050, 0057 |
+| [0034](0034-dismiss-slack-items.md) | `x` dismisses a Slack item from NEEDS YOU for good, by message; a newer message in its thread shows again | Amended by 0050, 0057, 0072 |
 | [0035](0035-master-sends-replies-the-user-asked-for.md) | The master sends replies the user asked for with `send_reply` | Accepted |
 | [0036](0036-master-input-i-and-session-mentions.md) | `i` opens the master chat input and it stays open; `@session` tells the master to act on that session at once | Amended by 0037, 0048, 0067 |
 | [0037](0037-mentions-relay-to-the-session.md) | An `@session` message is relayed to the session, questions answered by it; the master never looks into it | Accepted |
@@ -77,6 +77,7 @@ The screen specs live on the design canvas ([source](https://claude.ai/artifact/
 | [0069](0069-installer-adds-to-path.md) | The install script adds `~/.local/bin` to the login shell's profile (zsh, bash, fish or `~/.profile`) when it isn't on PATH, once, and says so; `SERENITY_NO_MODIFY_PATH=1` opts out | Accepted |
 | [0070](0070-restore-sessions-after-a-restart.md) | Sessions lost with the tmux server (a reboot, a shutdown, `tmux kill-server`), told apart from closed panes by the server's recorded pid and start time, come back with `claude --resume` in their folder when their map opens, staggered, idempotent; `restoreSessions` (settings panel) turns it off | Accepted |
 | [0071](0071-github-review-requests-in-needs-you.md) | PRs that ask for your review are NEEDS YOU items read from GitHub every minute (who asks, when; `o` opens, `x` dismisses until asked again); no REVIEW section; a Slack message that only asks for a review GitHub already lists in this repo is left out | Accepted |
+| [0072](0072-closing-a-slack-item-closes-its-conversation.md) | Closing a Slack item in NEEDS YOU closes its thread, or its whole DM, up to that moment; only a message sent later shows | Accepted |
 | [0073](0073-cleanup-removes-the-worktree.md) | Confirming a cleanup removes the worktree folder and git's entry, ignored files and all, and checks it; uncommitted work and unmerged commits are listed and kept unless `d` / `b` choose to delete exactly what was shown; a failed removal shows its reason and path and keeps the session on the map; `serenity clean` lists and removes what ended sessions left; nothing is deleted in the background | Accepted |
 
 ## System at a glance

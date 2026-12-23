@@ -1133,10 +1133,10 @@ export class Daemon {
 			return null;
 		},
 
-		"slack.dismiss": ({ channelId, ts }) => {
+		"slack.dismiss": ({ channelId, ts, threadTs }) => {
 			if (!channelId?.trim() || !ts?.trim())
 				throw new RpcError(RpcErrorCode.InvalidParams, "no Slack message");
-			this.slack.dismiss(channelId, ts);
+			this.slack.dismiss(channelId, ts, threadTs ?? null);
 			return null;
 		},
 

@@ -848,10 +848,11 @@ export function App({ home, repo, tmuxPane }: AppProps) {
 		);
 	};
 
-	/** x, or Enter (which also opens it), on a Slack item: gone from NEEDS YOU for good (ADR 0034, 0050). */
+	/** x, or Enter (which also opens it), on a Slack item: gone from NEEDS YOU for good (ADR 0034, 0050, 0072). */
 	const dismissSlack = (item: SlackItem, open: boolean) => {
 		if (open && item.permalink) openUrl(item.permalink, setNotice);
-		call("slack.dismiss", { channelId: item.channelId, ts: item.ts }).then(
+		const { channelId, ts, threadTs } = item;
+		call("slack.dismiss", { channelId, ts, threadTs }).then(
 			() => setNotice(`dismissed ${item.author}'s message`),
 			fail,
 		);

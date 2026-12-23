@@ -4,9 +4,11 @@ import {
 	parseSlackInbox,
 	SLACK_INBOX_SCHEMA,
 	SLACK_READ_TOOLS,
+	type SlackDismissal,
 	type SlackDismissalStore,
 	type SlackInbox,
 	type SlackItem,
+	slackClosed,
 	slackInboxPrompt,
 	slackMessageKey,
 } from "@serenity/core";
@@ -20,7 +22,7 @@ export interface SlackHost {
 	cwd: string;
 	/** `--mcp-config` JSON holding only the Slack server. */
 	mcpConfig: string;
-	/** Messages the user dismissed (ADR 0034); they never show again. */
+	/** What the user closed (ADR 0034, 0072); it never shows again. */
 	dismissals: SlackDismissalStore;
 	/** Whether any map of a repo with Slack on is open; polling stops when none is. */
 	watching(): boolean;
@@ -59,12 +61,11 @@ export class SlackWatcher {
 	/** Failed reads in a row. */
 	private failures = 0;
 	private retryTimer: ReturnType<typeof setTimeout> | null = null;
-	/** slackMessageKey of every dismissed message. */
-	private readonly dismissed: Set<string>;
+	private readonly dismissed: SlackDismissal[];
 	private me: string | null = null;
 
 	constructor(private readonly host: SlackHost) {
-		this.dismissed = new Set(host.dismissals.list().map(slackMessageKey));
+		this.dismissed = host.dismissals.list();
 	}
 
 	state(): SlackInbox {
@@ -103,7 +104,7 @@ export class SlackWatcher {
 		let failed = false;
 		try {
 			const raw = await this.host.runner.runJson({
-				prompt: slackInboxPrompt(this.host.now(), this.host.dismissals.list()),
+				prompt: slackInboxPrompt(this.host.now(), this.dismissed),
 				model: this.host.model,
 				schema: SLACK_INBOX_SCHEMA,
 				cwd: this.host.cwd,
@@ -165,13 +166,15 @@ export class SlackWatcher {
 
 	/**
 	 * x on a Slack item (ADR 0034): it leaves NEEDS YOU now and for good,
-	 * across restarts. Only this message: a newer one in its thread shows.
+	 * across restarts, with everything its thread or DM held by now. Only a
+	 * message sent later shows (ADR 0072).
 	 */
-	dismiss(channelId: string, ts: string): void {
+	dismiss(channelId: string, ts: string, threadTs: string | null): void {
 		const key = slackMessageKey({ channelId, ts });
-		if (!this.dismissed.has(key)) {
-			this.host.dismissals.add({ channelId, ts, at: this.host.now() });
-			this.dismissed.add(key);
+		if (!this.dismissed.some((d) => slackMessageKey(d) === key)) {
+			const dismissal = { channelId, ts, threadTs, at: this.host.now() };
+			this.host.dismissals.add(dismissal);
+			this.dismissed.push(dismissal);
 		}
 		const items = this.undismissed(this.current.items);
 		if (items.length === this.current.items.length) return;
@@ -181,7 +184,7 @@ export class SlackWatcher {
 	}
 
 	private undismissed(items: SlackItem[]): SlackItem[] {
-		return items.filter((i) => !this.dismissed.has(slackMessageKey(i)));
+		return items.filter((i) => !slackClosed(i, this.dismissed));
 	}
 
 	stop(): void {
