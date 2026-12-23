@@ -69,6 +69,7 @@ const MIGRATIONS = [
 		repo TEXT PRIMARY KEY,
 		data TEXT NOT NULL
 	);`,
+	"ALTER TABLE slack_dismissals ADD COLUMN thread_ts TEXT;",
 ];
 
 /** Fields added after a session row may have been written; filled in on read. */
@@ -159,6 +160,7 @@ interface WaitRow {
 interface DismissalRow {
 	channel_id: string;
 	ts: string;
+	thread_ts: string | null;
 	at: number;
 }
 
@@ -238,8 +240,11 @@ export function createSqliteStorage(path: string): Storage {
 		"SELECT * FROM waits WHERE repo = ? AND ended_at >= ? ORDER BY ended_at, id",
 	);
 
-	const insertDismissal = db.query<unknown, [string, string, number]>(
-		"INSERT OR IGNORE INTO slack_dismissals (channel_id, ts, at) VALUES (?, ?, ?)",
+	const insertDismissal = db.query<
+		unknown,
+		[string, string, string | null, number]
+	>(
+		"INSERT OR IGNORE INTO slack_dismissals (channel_id, ts, thread_ts, at) VALUES (?, ?, ?, ?)",
 	);
 	const listDismissals = db.query<DismissalRow, []>(
 		"SELECT * FROM slack_dismissals ORDER BY at, rowid",
@@ -357,13 +362,14 @@ export function createSqliteStorage(path: string): Storage {
 		},
 		slackDismissals: {
 			add: (d) => {
-				insertDismissal.run(d.channelId, d.ts, d.at);
+				insertDismissal.run(d.channelId, d.ts, d.threadTs, d.at);
 			},
 			list: () =>
 				listDismissals.all().map(
 					(row): SlackDismissal => ({
 						channelId: row.channel_id,
 						ts: row.ts,
+						threadTs: row.thread_ts,
 						at: row.at,
 					}),
 				),

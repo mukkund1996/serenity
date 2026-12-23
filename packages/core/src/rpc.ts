@@ -173,10 +173,14 @@ export interface Methods {
 	};
 	"slack.decline": { params: { repo: string; itemId: string }; result: null };
 	/**
-	 * x on a Slack item (ADR 0034): hides that message from NEEDS YOU and the
-	 * master for good. Per account, so it leaves every repo's map.
+	 * x on a Slack item (ADR 0034): hides its thread or DM, up to now, from
+	 * NEEDS YOU and the master for good (ADR 0072). Per account, so it leaves
+	 * every repo's map. A TUI from before 0072 sends no `threadTs`.
 	 */
-	"slack.dismiss": { params: { channelId: string; ts: string }; result: null };
+	"slack.dismiss": {
+		params: { channelId: string; ts: string; threadTs?: string };
+		result: null;
+	};
 	/**
 	 * x or Enter on a review request (ADR 0071): it leaves NEEDS YOU until the
 	 * review is asked for again. `requestedAt` is that of the request shown.

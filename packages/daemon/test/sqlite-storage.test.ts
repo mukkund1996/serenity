@@ -24,11 +24,16 @@ test("data survives reopening", () => {
 test("slack dismissals survive reopening", () => {
 	const path = join(dir, "dismiss.db");
 	const first = createSqliteStorage(path);
-	first.slackDismissals.add({ channelId: "C1", ts: "1730000000.1", at: 5 });
+	first.slackDismissals.add({
+		channelId: "C1",
+		ts: "1730000000.1",
+		threadTs: null,
+		at: 5,
+	});
 	first.close();
 	const second = createSqliteStorage(path);
 	expect(second.slackDismissals.list()).toEqual([
-		{ channelId: "C1", ts: "1730000000.1", at: 5 },
+		{ channelId: "C1", ts: "1730000000.1", threadTs: null, at: 5 },
 	]);
 	second.close();
 });

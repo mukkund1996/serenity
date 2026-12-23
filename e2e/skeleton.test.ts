@@ -1427,11 +1427,21 @@ step(
 		await waitFor(/dismissed Dana's message/);
 		expect(needCount()).toBe(before);
 		expect(screen()).not.toContain("Answer whether the deploy is out");
-		// The inbox still returns it; later reads keep it out.
+		// The inbox still returns it, then under another message of the thread
+		// from before it was closed; later reads keep both out (ADR 0072).
 		await Bun.sleep(2500);
 		expect(needCount()).toBe(before);
+		writeFileSync(
+			slackFixture(),
+			JSON.stringify([
+				slackMessage(`${now - 30}.000100`, first, "Confirm the deploy is out"),
+			]),
+		);
+		await Bun.sleep(2500);
+		expect(needCount()).toBe(before);
+		expect(screen()).not.toContain("Confirm the deploy is out");
 
-		const reply = `${now}.000200`;
+		const reply = `${Math.ceil(Date.now() / 1000)}.000200`;
 		writeFileSync(
 			slackFixture(),
 			JSON.stringify([

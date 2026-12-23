@@ -118,14 +118,15 @@ export interface SlackState {
 export type SlackInbox = Omit<SlackState, "suggestions">;
 
 /**
- * A Slack message the user dismissed from NEEDS YOU (ADR 0034), kept for
- * good. Keyed by the message, not the thread: a newer message in the same
- * thread or DM is a new item.
+ * A Slack item the user closed in NEEDS YOU (ADR 0034), kept for good. It
+ * covers the message's conversation up to `at` (ADR 0072, slackClosed).
  */
 export interface SlackDismissal {
 	channelId: string;
 	/** The dismissed message's ts. */
 	ts: string;
+	/** Its thread's root ts; null when not known (stored before ADR 0072). */
+	threadTs: string | null;
 	/** When it was dismissed, ms since the epoch. */
 	at: number;
 }
@@ -133,6 +134,31 @@ export interface SlackDismissal {
 /** One Slack message's identity: its channel and ts. */
 export function slackMessageKey(m: { channelId: string; ts: string }): string {
 	return `${m.channelId}@${m.ts}`;
+}
+
+/** Whether an item is in a DM: one conversation, whatever its messages' threads. */
+function inDm(item: SlackItem): boolean {
+	return item.reason === "dm" || item.channelId.startsWith("D");
+}
+
+/**
+ * Whether the user closed this item (ADR 0072): the message itself, or
+ * anything sent in its conversation up to the moment of closing. The
+ * conversation is the whole DM, or the thread in a channel. The worker may
+ * report the same ask under another message's ts, so the ts alone is not
+ * enough. A message sent after closing is a new item.
+ */
+export function slackClosed(
+	item: SlackItem,
+	dismissals: SlackDismissal[],
+): boolean {
+	return dismissals.some(
+		(d) =>
+			d.channelId === item.channelId &&
+			(d.ts === item.ts ||
+				(item.at <= d.at &&
+					(inDm(item) || (d.threadTs ?? d.ts) === item.threadTs))),
+	);
 }
 
 /** How far back the inbox looks, and so how long a dismissal matters to it. */
@@ -191,9 +217,7 @@ export function slackInboxPrompt(
 ): string {
 	const since = new Date(now - INBOX_WINDOW_MS).toISOString().slice(0, 10);
 	// Older ones are outside the search anyway.
-	const skip = dismissed.filter(
-		(d) => slackTsMs(d.ts) >= now - INBOX_WINDOW_MS,
-	);
+	const skip = dismissed.filter((d) => d.at >= now - INBOX_WINDOW_MS);
 	return [
 		"Find the Slack messages that need the user to act, using only the Slack tools, which read.",
 		"",
@@ -205,8 +229,11 @@ export function slackInboxPrompt(
 		"   Drop FYI and announcements, thanks and acknowledgements, small talk, questions someone else already answered, requests the author resolved or withdrew, and anything aimed at someone else. When unsure, drop it.",
 		...(skip.length
 			? [
-					"6. Drop these messages the user dismissed, by channel id and ts; a newer message in the same thread or DM still counts:",
-					...skip.map((d) => `   - ${d.channelId} ${d.ts}`),
+					"6. Drop what the user dismissed. Each line is a channel id, a thread's root ts and the ts of the moment they dismissed it: drop every message of that thread, or of the whole DM when the channel is one, up to that moment. A later message counts only when it asks for something itself, not when what it asks was already dismissed:",
+					...skip.map(
+						(d) =>
+							`   - ${d.channelId} ${d.threadTs ?? d.ts} ${(d.at / 1000).toFixed(6)}`,
+					),
 				]
 			: []),
 		"",
@@ -272,7 +299,10 @@ export function parseSlackInbox(
 		if (reason !== "mention" && reason !== "dm") continue;
 		if (!channelId || !ts || !text || !action) continue;
 		if (slackTsMs(str("lastOwnTs")) > slackTsMs(ts)) continue;
-		const threadTs = str("threadTs") || ts;
+		const permalink = str("permalink") || null;
+		// A reply's own link names its root, which the model may get wrong.
+		const linked = permalink?.match(/[?&]thread_ts=(\d+\.\d+)/)?.[1];
+		const threadTs = linked ?? (str("threadTs") || ts);
 		const item: SlackItem = {
 			id: `${channelId}:${threadTs}`,
 			channelId,
@@ -283,7 +313,7 @@ export function parseSlackInbox(
 			action: line(action, ACTION_MAX),
 			ts,
 			threadTs,
-			permalink: str("permalink") || null,
+			permalink,
 			at: slackTsMs(ts),
 		};
 		if (Array.isArray(entry.reviewOf)) {
