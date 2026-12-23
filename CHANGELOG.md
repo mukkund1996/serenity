@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.15.0](https://github.com/mukkund1996/serenity/compare/v0.14.0...v0.15.0) (2026-12-23)
+
+
+### Features
+
+* restore sessions after a machine restart or shutdown ([#132](https://github.com/mukkund1996/serenity/issues/132)) ([dfdd738](https://github.com/mukkund1996/serenity/commit/dfdd738c1b2e35519e08d9f3ffe38f3f4d6a5432)), closes [#131](https://github.com/mukkund1996/serenity/issues/131)
+* review requests come from GitHub into NEEDS YOU ([#136](https://github.com/mukkund1996/serenity/issues/136)) ([c097586](https://github.com/mukkund1996/serenity/commit/c097586dd7bb252305a405aafe3782c8aa1183e9))
+
+
+### Bug Fixes
+
+* cleaning up a session removes its worktree from disk; serenity clean clears leftovers (ADR 0073) ([#135](https://github.com/mukkund1996/serenity/issues/135)) ([6aa4316](https://github.com/mukkund1996/serenity/commit/6aa4316924c65935b42c9837fced11cd3890cab1))
+* **slack:** closing a NEEDS YOU item closes its thread or DM for good (ADR 0072) ([#134](https://github.com/mukkund1996/serenity/issues/134)) ([90bedd5](https://github.com/mukkund1996/serenity/commit/90bedd5a338e5db561fa54b6841914e98b9990c4))
+
 ## [0.14.0](https://github.com/mukkund1996/serenity/compare/v0.13.0...v0.14.0) (2026-11-08)
 
 
