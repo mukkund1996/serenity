@@ -148,6 +148,15 @@ beforeAll(async () => {
 		"tui",
 	);
 	await waitFor(/No sessions yet/);
+	// The first frame can show before Ink reads keys; one sent then is lost.
+	const tty = tmux("display-message", "-p", "-t", MAP, "#{pane_tty}").trim();
+	await until(
+		() =>
+			spawnSync("sh", ["-c", `stty -a < ${tty}`], {
+				encoding: "utf8",
+			}).stdout.includes("-icanon"),
+		"the map to read keys",
+	);
 }, STEP_TIMEOUT);
 
 afterAll(() => {
