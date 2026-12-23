@@ -179,14 +179,6 @@ export function siblingWorktreePath(
 	}
 }
 
-/** Number of changed or untracked files in a worktree. */
-export async function dirtyCount(dir: string): Promise<number> {
-	const out = await run(["git", "-C", dir, "status", "--porcelain"], {
-		retry: true,
-	});
-	return out ? out.split("\n").length : 0;
-}
-
 /** Commits on `branch` that `base` does not have. */
 export async function commitsNotIn(
 	repo: string,
@@ -199,25 +191,6 @@ export async function commitsNotIn(
 			{ retry: true },
 		),
 	);
-}
-
-export async function removeWorktree(
-	repo: string,
-	path: string,
-): Promise<void> {
-	await run(["git", "-C", repo, "worktree", "remove", path]);
-}
-
-/**
- * `git branch -d` refuses an unmerged branch; `force` (-D) is only used when
- * the branch's merged PR shows nothing is lost (ADR 0011).
- */
-export async function deleteBranch(
-	repo: string,
-	branch: string,
-	force = false,
-): Promise<void> {
-	await run(["git", "-C", repo, "branch", force ? "-D" : "-d", branch]);
 }
 
 export async function branchSha(

@@ -8,7 +8,7 @@ import {
 	averageWait,
 	BUILD_ID,
 	baseSettingFor,
-	type CleanupPlan,
+	type CleanupChoices,
 	type Config,
 	type ConfigChange,
 	type CreateSessionParams,
@@ -20,11 +20,14 @@ import {
 	hookSettingsPath,
 	isHookKind,
 	isQueued,
+	type Leftover,
+	type Leftovers,
 	loadConfig,
 	MAX_TOPICS_RANGE,
 	type Method,
 	masterPluginPath,
 	type Params,
+	type PrInfo,
 	parseRateLimits,
 	RESPAWN_BASE_MS,
 	RESPAWN_WINDOW_MS,
@@ -66,13 +69,8 @@ import { Gh } from "./gh";
 import {
 	addWorktree,
 	branchExists,
-	branchSha,
-	commitsNotIn,
+	commonDir,
 	currentBranch,
-	defaultBase,
-	deleteBranch,
-	dirtyCount,
-	removeWorktree,
 	resolveBase,
 	siblingWorktreePath,
 } from "./git";
@@ -110,6 +108,14 @@ import { SlackWatcher } from "./slack";
 import { SlackAdvisor } from "./slack-advisor";
 import { uploadSlackFile } from "./slack-upload";
 import { SessionKeysKeeper, Tmux } from "./tmux";
+import {
+	cleanupFacts,
+	deleteBranch,
+	folderBytes,
+	listWorktrees,
+	real,
+	removeWorktree,
+} from "./worktrees";
 
 export interface DaemonOptions {
 	home: string;
@@ -297,6 +303,8 @@ export class Daemon {
 	private readonly restoreStaggerMs: number;
 	/** Each repo's latest restore after the tmux server went away (ADR 0070). */
 	private readonly restores = new Map<string, RestoreReport>();
+	/** Sessions being cleaned up now. */
+	private readonly cleaning = new Set<string>();
 	/** Repos whose restore is under way, so a second one does not start beside it. */
 	private readonly restoring = new Set<string>();
 	/** Server checks run one after another (ADR 0070). */
@@ -996,14 +1004,28 @@ export class Daemon {
 			return null;
 		},
 
-		"session.cleanupPlan": async ({ id }) =>
+		"session.cleanupPlan": async ({ id, choices }) =>
 			cleanupPlan(
 				this.requireSession(id),
 				await this.cleanupFacts(this.requireSession(id)),
+				choices,
 			),
 
-		"session.cleanup": async ({ id }) => {
-			await this.cleanup(this.requireSession(id));
+		"session.cleanup": async ({ id, choices }) => {
+			await this.cleanup(this.requireSession(id), choices);
+			return null;
+		},
+
+		"worktrees.leftovers": ({ repo }) => this.leftovers(repo),
+
+		"worktrees.clean": async ({ id, choices }) => {
+			const session = this.requireSession(id);
+			if (!isOver(session))
+				throw new RpcError(
+					RpcErrorCode.InvalidParams,
+					`${session.name} is ${session.pinned ? "pinned" : "live again"}; clean it up on the map with x`,
+				);
+			await this.cleanup(session, choices);
 			return null;
 		},
 
@@ -1012,7 +1034,7 @@ export class Daemon {
 			return null;
 		},
 
-		"suggestion.accept": async ({ id, text }) => {
+		"suggestion.accept": async ({ id, text, choices }) => {
 			const suggestion = this.opts.storage.suggestions.get(id);
 			if (suggestion?.status !== "pending")
 				throw new RpcError(
@@ -1053,7 +1075,7 @@ export class Daemon {
 					);
 					this.prs.schedule(session.id, 0);
 				} else {
-					await this.cleanup(session);
+					await this.cleanup(session, choices);
 				}
 				settle("accepted");
 			} catch (error) {
@@ -1520,56 +1542,145 @@ export class Daemon {
 		)?.[1];
 	}
 
-	private async cleanupFacts(session: Session): Promise<CleanupFacts> {
+	private async cleanupFacts(
+		session: Session,
+		prs = new Map<string, Promise<PrInfo | null>>(),
+	): Promise<CleanupFacts> {
 		const alive =
 			!!session.tmuxPane && (await this.tmux.paneExists(session.tmuxPane));
-		const worktreeOnDisk = !!session.worktree && existsSync(session.worktree);
-		const dirty = worktreeOnDisk
-			? await dirtyCount(session.worktree as string).catch(() => null)
-			: session.worktree
-				? 0
-				: null;
-		const base =
-			session.base?.ref ??
-			(await defaultBase(session.repo).catch(() => "HEAD"));
-		const unmerged =
-			session.branch && session.ownsBranch
-				? await commitsNotIn(session.repo, base, session.branch).catch(
-						() => null,
-					)
-				: null;
-		// A squash-merged PR whose head is still the branch's commit (ADR 0011).
-		const pr = session.pr;
-		const prMerged =
-			pr?.state === "MERGED" &&
-			session.branch &&
-			(await branchSha(session.repo, session.branch)) === pr.headRefOid
-				? pr.number
-				: null;
-		return { alive, dirty, unmerged, base, prMerged };
+		return cleanupFacts(session, {
+			sessions: this.opts.storage.sessions.listAll(),
+			running: [...this.history.running().values()],
+			// Just stopped by a cleanup, its claude may take a moment to go.
+			alive: alive || this.cleaning.has(session.id),
+			viewPr: (branch) => {
+				const asked =
+					prs.get(branch) ??
+					this.gh.viewPr(session.repo, branch).then((l) => l.pr);
+				prs.set(branch, asked);
+				return asked;
+			},
+		}).then((facts) => ({ ...facts, alive }));
 	}
 
 	/**
-	 * Stops the agent, removes its worktree and its merged branch when nothing
-	 * would be lost, and archives the node (design 4b).
+	 * Stops the agent, removes its worktree and its merged branch, and
+	 * archives the node (design 4b). Uncommitted work and unmerged commits
+	 * are kept unless `choices` says to delete what the user was shown (ADR
+	 * 0071). If the worktree or branch cannot be removed, the session stays on
+	 * the map, ended, with the reason, and this throws it.
 	 */
-	private async cleanup(session: Session): Promise<CleanupPlan> {
-		const facts = await this.cleanupFacts(session);
-		const removals = plannedRemovals(session, facts);
-		await this.stopAgent(session, facts.alive);
-		if (removals.removeWorktree && session.worktree) {
-			if (existsSync(session.worktree))
-				await removeWorktree(session.repo, session.worktree);
-			else
-				await run(["git", "-C", session.repo, "worktree", "prune"], {
-					retry: true,
+	private async cleanup(
+		session: Session,
+		choices: CleanupChoices = {},
+	): Promise<void> {
+		const refuse = (message: string) =>
+			new RpcError(RpcErrorCode.InvalidParams, message);
+		if (this.cleaning.has(session.id))
+			throw refuse(`${session.name} is already being cleaned up`);
+		const prs = new Map<string, Promise<PrInfo | null>>();
+		const changed = `the work in ${session.name} changed since it was checked; nothing was deleted, look again`;
+		const facts = await this.cleanupFacts(session, prs);
+		if (
+			(choices.discardChanges || choices.deleteBranch) &&
+			choices.seen !== facts.seen
+		)
+			throw refuse(changed);
+		const wanted = plannedRemovals(session, facts, choices);
+		this.cleaning.add(session.id);
+		const { worktree } = facts;
+		try {
+			await this.stopAgent(session, facts.alive);
+			if (wanted.removeWorktree || wanted.deleteBranch) {
+				// The agent worked on until it was stopped: look once more.
+				const now = await this.cleanupFacts(session, prs);
+				const still = plannedRemovals(session, now, choices);
+				if (
+					now.seen !== facts.seen ||
+					still.removeWorktree !== wanted.removeWorktree ||
+					still.deleteBranch !== wanted.deleteBranch
+				)
+					throw new Error(now.worktree?.blocked ?? changed);
+			}
+			if (wanted.removeWorktree && worktree) {
+				await removeWorktree(session.repo, worktree, !!choices.discardChanges);
+				this.log(`removed worktree ${worktree.path}`);
+			}
+			// The path is free now; another session's worktree may take it.
+			if (worktree && (wanted.removeWorktree || !worktree.onDisk))
+				this.update(session, { worktree: null });
+			if (wanted.deleteBranch && session.branch)
+				await deleteBranch(session.repo, session.branch);
+		} catch (e) {
+			const reason = e instanceof Error ? e.message : String(e);
+			this.log(`cleanup of ${session.name} failed: ${reason}`);
+			if (session.status !== "archived")
+				this.change(session, {
+					status: "dead",
+					exitNote: `cleanup failed: ${reason}`,
+					// The user ended it; a restore must not bring it back (ADR 0070).
+					interrupted: null,
 				});
+			this.broadcast(session.repo);
+			throw refuse(reason);
+		} finally {
+			this.cleaning.delete(session.id);
 		}
-		if (removals.deleteBranch && session.branch)
-			await deleteBranch(session.repo, session.branch, removals.forceDelete);
-		this.log(`cleaned up ${session.name}`);
+		this.log(
+			`cleaned up ${session.name}${worktree?.onDisk && !wanted.removeWorktree ? `; kept its worktree ${worktree.path}` : ""}`,
+		);
 		this.broadcast(session.repo);
-		return cleanupPlan(session, facts);
+	}
+
+	/**
+	 * The repo's worktrees whose session is over (ADR 0071), with what
+	 * removing each would do. Those of pinned and live sessions are only
+	 * counted, and ones no session was given are listed apart.
+	 */
+	private async leftovers(repo: string): Promise<Leftovers> {
+		const common = await commonDir(repo);
+		const entries = await listWorktrees(repo);
+		const all = this.opts.storage.sessions.listAll();
+		const repos = new Map<string, boolean>();
+		for (const r of new Set(all.map((s) => s.repo)))
+			repos.set(r, r === repo || (!!common && (await commonDir(r)) === common));
+		// A path used twice belongs to the session that had it last.
+		const owners = new Map<string, Session>();
+		for (const s of all) {
+			if (!s.worktree || !repos.get(s.repo) || !existsSync(s.worktree))
+				continue;
+			const path = real(s.worktree);
+			const other = owners.get(path);
+			if (!other || other.createdAt <= s.createdAt) owners.set(path, s);
+		}
+		const branchAt = (path: string) =>
+			entries.find((e) => real(e.path) === path)?.branch ?? null;
+		const over = [...owners].filter(([, s]) => isOver(s));
+		const leftovers = await Promise.all(
+			over.map(async ([path, s]): Promise<Leftover> => {
+				const [facts, bytes] = await Promise.all([
+					this.cleanupFacts(s),
+					folderBytes(path),
+				]);
+				return {
+					id: s.id,
+					name: s.name,
+					status: s.status as Leftover["status"],
+					path: s.worktree as string,
+					branch: branchAt(path),
+					bytes,
+					plan: cleanupPlan(s, facts),
+				};
+			}),
+		);
+		return {
+			leftovers: leftovers.sort((a, b) => b.bytes - a.bytes),
+			foreign: entries
+				.slice(1)
+				.filter((e) => existsSync(e.path) && !owners.has(real(e.path)))
+				.map(({ path, branch }) => ({ path, branch })),
+			inUse: owners.size - over.length,
+		};
 	}
 
 	/**
@@ -1869,7 +1980,8 @@ export class Daemon {
 
 	/**
 	 * Stops the agent and archives its node, which leaves the map for the
-	 * archived list. Its worktree and branch stay; cleanup removes those.
+	 * archived list. Its worktree and branch stay; `serenity clean` removes
+	 * those later.
 	 */
 	private async kill(session: Session): Promise<void> {
 		const alive =
@@ -2132,6 +2244,17 @@ export class Daemon {
 		this.broadcast(repo);
 		return session;
 	}
+}
+
+/**
+ * Whether a session is finished with its worktree: archived, or ended with
+ * nothing left to bring it back. Pinned and interrupted ones resume in it.
+ */
+function isOver(s: Session): boolean {
+	return (
+		s.status === "archived" ||
+		(s.status === "dead" && !s.pinned && !s.interrupted)
+	);
 }
 
 /** SIGTERM, ignoring a process that is already gone. */

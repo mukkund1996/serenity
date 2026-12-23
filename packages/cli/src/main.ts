@@ -15,6 +15,7 @@ import {
 	VERSION,
 	waitForDaemonGone,
 } from "@serenity/core";
+import { runClean } from "./clean";
 import { printChecks, runChecks } from "./doctor";
 import { type ErrorLine, notInRepo, printError } from "./errors";
 import { runImport } from "./import";
@@ -32,6 +33,8 @@ usage:
   serenity            open the map for the git repo you are in
   serenity import     bring in the Claude Code sessions you already have
                       (serenity import --help for options)
+  serenity clean      list the worktrees ended sessions left on disk, and
+                      remove the ones you pick (serenity clean --help)
   serenity doctor     check tmux, claude, git, and the GitHub and Slack logins
   serenity setup github  log in to GitHub with gh (PRs, reviewers)
   serenity setup slack   log in to Slack and show it on this repo's map
@@ -311,6 +314,9 @@ switch (command) {
 		break;
 	case "import":
 		process.exit(await runImport(home, process.argv.slice(3)));
+		break;
+	case "clean":
+		process.exit(await runClean(home, process.argv.slice(3)));
 		break;
 	case "doctor": {
 		const ok = printChecks(runChecks());

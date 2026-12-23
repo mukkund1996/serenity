@@ -74,8 +74,57 @@ export interface CleanupPlan {
 	steps: string[];
 	/** Facts that decide safety, e.g. "no uncommitted changes". */
 	safety: string[];
-	/** False when something would be lost; the UI then asks via the Confirm overlay. */
+	/** False when work is kept behind or would be lost; the UI then asks via the Confirm overlay. */
 	safe: boolean;
+	/**
+	 * What deleting the kept worktree would lose for good, one line each: git
+	 * status lines, and commits no branch holds. Empty when nothing would be.
+	 */
+	changes: string[];
+	/** Unmerged commits only the kept branch has (on no remote), one line each. */
+	commits: string[];
+	/** The worktree is kept only because of `changes`; `discardChanges` deletes it. */
+	canDiscard: boolean;
+	/** The branch is kept only because it is unmerged; `deleteBranch` deletes it. */
+	canDeleteBranch: boolean;
+	/** The choices these steps include. */
+	choices: { discardChanges: boolean; deleteBranch: boolean };
+	/** Whether the steps remove the worktree folder. */
+	removesWorktree: boolean;
+	/** Identifies the work seen; a choice to delete it is refused once it changed. */
+	seen: string;
+}
+
+/** What the user explicitly chose to delete in a cleanup; both default to keep (ADR 0071). */
+export interface CleanupChoices {
+	/** Delete the worktree with its uncommitted work. */
+	discardChanges?: boolean;
+	/** Delete the branch with its unmerged commits. */
+	deleteBranch?: boolean;
+	/** The plan's `seen` the choices were made on; required with either. */
+	seen?: string;
+}
+
+/** A worktree on disk whose session has ended or is archived (`serenity clean`). */
+export interface Leftover {
+	/** The session's id. */
+	id: string;
+	name: string;
+	status: "archived" | "dead";
+	path: string;
+	/** Checked out there now; null when detached. */
+	branch: string | null;
+	bytes: number;
+	/** What removing it does; `removesWorktree` is false when it holds work. */
+	plan: CleanupPlan;
+}
+
+export interface Leftovers {
+	leftovers: Leftover[];
+	/** Linked worktrees of the repo no session was given: never touched. */
+	foreign: { path: string; branch: string | null }[];
+	/** Worktrees of pinned and live sessions, left out. */
+	inUse: number;
 }
 
 /** A tool call from the master chat, forwarded by `serenity mcp`. */
@@ -160,11 +209,27 @@ export interface Methods {
 		result: null;
 	};
 	"session.pin": { params: { id: string; pinned: boolean }; result: null };
-	"session.cleanupPlan": { params: { id: string }; result: CleanupPlan };
-	"session.cleanup": { params: { id: string }; result: null };
+	"session.cleanupPlan": {
+		params: { id: string; choices?: CleanupChoices };
+		result: CleanupPlan;
+	};
+	"session.cleanup": {
+		params: { id: string; choices?: CleanupChoices };
+		result: null;
+	};
+	/** `serenity clean` (ADR 0071): worktrees left by ended and archived sessions. */
+	"worktrees.leftovers": { params: { repo: string }; result: Leftovers };
+	/** Removes one leftover; refused for a session that is pinned or live again. */
+	"worktrees.clean": {
+		params: { id: string; choices?: CleanupChoices };
+		result: null;
+	};
 	"session.kill": { params: { id: string }; result: null };
 	/** Runs a pending suggestion; `text` overrides a reply's text (the e key). */
-	"suggestion.accept": { params: { id: string; text?: string }; result: null };
+	"suggestion.accept": {
+		params: { id: string; text?: string; choices?: CleanupChoices };
+		result: null;
+	};
 	"suggestion.decline": { params: { id: string }; result: null };
 	/** y on a Slack item's suggestion (ADR 0024); `text` is the user's edit. */
 	"slack.accept": {
