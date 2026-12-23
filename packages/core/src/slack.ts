@@ -1,6 +1,6 @@
 import type { MasterMessage, Session } from "./domain";
 import { prLine } from "./master";
-import type { ReviewRequest } from "./pr";
+import type { ReviewRequest } from "./review-requests";
 import { findSessionByName } from "./session-name";
 
 /**
@@ -37,6 +37,11 @@ export const SLACK_READ_TOOLS = [
 
 /** Items shown at most: they join NEEDS YOU, so only the few that matter. */
 export const SLACK_LIMIT = 3;
+/**
+ * Messages that only ask for a PR review, kept on top of those: each map
+ * drops the ones GitHub already lists (ADR 0071), so they take no place.
+ */
+const REVIEW_ASK_LIMIT = 5;
 const TEXT_MAX = 200;
 const ACTION_MAX = 80;
 
@@ -55,6 +60,8 @@ export interface SlackItem {
 	reason: SlackReason;
 	/** What the user has to do, e.g. "Answer whether the auth fix shipped". */
 	action: string;
+	/** Links of the GitHub PRs whose review is all it asks for; absent otherwise. */
+	reviewOf?: string[];
 	/** The waiting message's ts. */
 	ts: string;
 	/** The thread's root ts; the message's own when it starts the thread. */
@@ -97,7 +104,7 @@ export type SlackSuggestionKind = "reply" | "tell" | "start";
 
 /** What a map of a repo with Slack enabled shows. */
 export interface SlackState {
-	/** Newest first, at most SLACK_LIMIT. */
+	/** Newest first, at most SLACK_LIMIT on a map (withoutRepeatedReviews). */
 	items: SlackItem[];
 	/** At most one per item, for this repo. */
 	suggestions: SlackSuggestion[];
@@ -155,6 +162,7 @@ export const SLACK_INBOX_SCHEMA = {
 					threadTs: { type: "string" },
 					permalink: { type: ["string", "null"] },
 					lastOwnTs: { type: ["string", "null"] },
+					reviewOf: { type: "array", items: { type: "string" } },
 				},
 				required: [
 					"channelId",
@@ -167,6 +175,7 @@ export const SLACK_INBOX_SCHEMA = {
 					"threadTs",
 					"permalink",
 					"lastOwnTs",
+					"reviewOf",
 				],
 				additionalProperties: false,
 			},
@@ -202,6 +211,7 @@ export function slackInboxPrompt(
 			: []),
 		"",
 		`Return only those, at most ${SLACK_LIMIT}, one per thread; with more, keep the ${SLACK_LIMIT} most pressing. None is a fine answer.`,
+		`Messages with reviewOf set do not count toward the ${SLACK_LIMIT}: return up to ${REVIEW_ASK_LIMIT} of them besides.`,
 		"- channelId: the channel's id. channel: #name, or for a DM the other person's name.",
 		"- author: the display name of who wrote the message.",
 		"- text: that message, in one line, user ids replaced by names.",
@@ -210,6 +220,7 @@ export function slackInboxPrompt(
 		"- ts: the message's ts. threadTs: its thread's root ts (the message's own ts if it is not in a thread).",
 		"- permalink: the message's link, or null.",
 		"- lastOwnTs: the ts of the user's newest message where they would have seen this one, or null if none: for a DM, anything the user wrote in that DM; for a message in a thread, the user's newest reply in that thread; otherwise the user's newest top-level message in that channel.",
+		"- reviewOf: when all the message asks is to review or approve GitHub pull requests, their full links, from the message or its thread. Empty when it asks for anything else too, or when a pull request has no link there.",
 		"",
 		"me: the user's display name from their profile, with the workspace name in brackets, e.g. Sam (Acme); null if unknown.",
 		"access: no_access when the Slack tools are missing or fail with an authentication error, with the error in problem; otherwise ok and problem null.",
@@ -275,12 +286,17 @@ export function parseSlackInbox(
 			permalink: str("permalink") || null,
 			at: slackTsMs(ts),
 		};
+		if (Array.isArray(entry.reviewOf)) {
+			const links = entry.reviewOf.filter((u) => typeof u === "string" && u);
+			if (links.length) item.reviewOf = links;
+		}
 		const seen = byThread.get(item.id);
 		if (!seen || seen.at < item.at) byThread.set(item.id, item);
 	}
-	const items = [...byThread.values()]
-		.sort((a, b) => b.at - a.at)
-		.slice(0, SLACK_LIMIT);
+	const all = [...byThread.values()].sort((a, b) => b.at - a.at);
+	const reviews = all.filter((i) => i.reviewOf).slice(0, REVIEW_ASK_LIMIT);
+	const others = all.filter((i) => !i.reviewOf).slice(0, SLACK_LIMIT);
+	const items = [...reviews, ...others].sort((a, b) => b.at - a.at);
 	const me =
 		typeof r.me === "string" && r.me.trim() ? line(r.me, NAME_SHOWN) : null;
 	return { items, error: null, me };

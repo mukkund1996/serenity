@@ -1,6 +1,6 @@
 # 0061 · The master gives an overview of the repo's open PRs with `pr_overview`: needs you, yours, others; one PR in depth on request
 
-**Status:** Accepted · 2026-11-05 · Amends [0011](0011-pr-status-via-gh.md) (what the master reads from GitHub)
+**Status:** Accepted · 2026-11-05 · Amends [0011](0011-pr-status-via-gh.md) (what the master reads from GitHub) · Amended by [0071](0071-github-review-requests-in-needs-you.md): up to 20 polled review requests, not three
 
 ## Context
 Users ask the master "what PRs are open?", "which PRs need my review?" or "how are my PRs doing?" (#105). The snapshot in each message has one line per session (`prLine()`), so the master saw only PRs that belong to a session on the map, and only their number and status word. It knew nothing of the repo's other open PRs, PRs asking the user for a review, or what a PR changes. It could run `gh pr list` itself, but then each answer costs a fresh, unshaped dump of gh output, and the master has to work out on its own which PRs wait on the user.

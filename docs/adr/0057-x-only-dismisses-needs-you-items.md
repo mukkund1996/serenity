@@ -1,6 +1,6 @@
 # 0057 · `x` on any NEEDS YOU item only dismisses it; a card's `x` still cleans up
 
-**Status:** Accepted · 2026-11-03 · Amends 0034, 0040, 0050
+**Status:** Accepted · 2026-11-03 · Amends 0034, 0040, 0050 · Amended by [0071](0071-github-review-requests-in-needs-you.md): `x` on a review request hides it until it is asked for again
 
 ## Context
 `x` meant two things. On a Slack item it dismissed the item (0034), and on a queued reply it dropped the reply (0040). On every other NEEDS YOU item the key fell through to the focused-session handler. For a session (waiting on a prompt or a question, watched and finished, ended, or carrying a ◆ suggestion) that opened the cleanup confirm, which offers to stop it and remove its worktree. On the master's own permission request it did nothing. A key that hides one list item should not start the most destructive action serenity has.

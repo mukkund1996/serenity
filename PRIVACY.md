@@ -15,7 +15,7 @@ This is a plain-language note about what the code does. It is not legal advice. 
 
 You can change the models with `models` in `~/.config/serenity/config.json`.
 
-**GitHub, through your `gh` login.** serenity reads your GitHub login, the pull request of each session's branch, the PRs waiting for your review, and the repo's CODEOWNERS file ([ADR 0011](docs/adr/0011-pr-status-via-gh.md)). It writes only two things. One is a reviewer you asked for, added when you press `y` on that suggestion. The other is a crash report, and only if you turn on `crashReports.enabled` (off by default). Crash reports are public issues on `mukkund1996/serenity`, with tokens, emails and paths removed first ([ADR 0045](docs/adr/0045-daemon-supervisor-crash-reports-recovery.md)). Every report is also saved in `crash-reports/` in the state directory, so you can see what would be sent.
+**GitHub, through your `gh` login.** serenity reads your GitHub login, the pull request of each session's branch, the PRs waiting for your review and who asked, and the repo's CODEOWNERS file ([ADR 0011](docs/adr/0011-pr-status-via-gh.md), [ADR 0071](docs/adr/0071-github-review-requests-in-needs-you.md)). It writes only two things. One is a reviewer you asked for, added when you press `y` on that suggestion. The other is a crash report, and only if you turn on `crashReports.enabled` (off by default). Crash reports are public issues on `mukkund1996/serenity`, with tokens, emails and paths removed first ([ADR 0045](docs/adr/0045-daemon-supervisor-crash-reports-recovery.md)). Every report is also saved in `crash-reports/` in the state directory, so you can see what would be sent.
 
 **Slack, only if you turn it on.** Slack is off until you connect it (the Setup panel on first boot, `Ctrl+,` → Slack, or `serenity setup slack`) and turn it on for a repo ([ADR 0023](docs/adr/0023-slack-for-the-master.md)).
 
@@ -27,7 +27,7 @@ You can change the models with `models` in `~/.config/serenity/config.json`.
 
 The state directory is `~/.local/state/serenity`. If they are set, `$XDG_STATE_HOME/serenity` or `$SERENITY_HOME` is used instead. Only you can read it: serenity makes the folder `0700` and the files below `0600`. It holds:
 
-- `serenity.db` (SQLite): your sessions and their summaries, prompts and last replies, the master chat conversation, suggestions, and how long sessions waited on you. For Slack it keeps only the messages you dismissed, as a channel ID and timestamp ([ADR 0034](docs/adr/0034-dismiss-slack-items.md)). The Slack inbox and Slack suggestions stay in memory.
+- `serenity.db` (SQLite): your sessions and their summaries, prompts and last replies, the master chat conversation, suggestions, and how long sessions waited on you. For Slack it keeps only the messages you dismissed, as a channel ID and timestamp ([ADR 0034](docs/adr/0034-dismiss-slack-items.md)). The Slack inbox and Slack suggestions stay in memory. For PRs that asked for your review it keeps the repo and number, when it last saw the request, and which one you dismissed.
 - `daemon.log`, `crash-reports/`, and `handovers/` (handover docs copied out of session worktrees).
 - Files serenity writes for Claude Code: `claude-hooks.json`, `master-plugin/`, and the `workers/` folder where one-shot model calls run.
 

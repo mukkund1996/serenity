@@ -246,6 +246,31 @@ test("visibleRows keeps the first five and swaps in the focused one", () => {
 	expect(focused.hidden).toBe(2);
 });
 
+test("a selected review request shows in the master box: the PR, who asks, its title and keys", () => {
+	const text = draw({
+		master: {
+			focused: true,
+			needCount: 1,
+			item: {
+				kind: "review",
+				review: {
+					number: 41,
+					url: "https://github.com/o/r/pull/41",
+					title: "Retry gh calls",
+					author: "bo",
+					requestedBy: "ana",
+					requestedAt: 1,
+				},
+				now: 3 * 3600_000 + 1,
+			},
+		},
+	}).canvas.toString();
+	expect(text).toContain("1 thing needs you");
+	expect(text).toMatch(/▸PR #41 ana asks for your.* 3h/);
+	expect(text).toContain("Retry gh calls");
+	expect(text).toContain("o open · x dismiss");
+});
+
 test("a selected Slack item shows in the master box, like any NEEDS YOU item", () => {
 	const item = {
 		id: "C1:1",

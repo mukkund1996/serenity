@@ -1,6 +1,6 @@
 # 0055 · A session's PR is found under the head it was pushed as, never dropped on a failure, and polled while open; the label is blue
 
-**Status:** Accepted · 2026-11-02 · Amends [0011](0011-pr-status-via-gh.md) (finding, refreshing and showing a PR) and [0043](0043-dependency-retries-and-health.md) (a failed read)
+**Status:** Accepted · 2026-11-02 · Amends [0011](0011-pr-status-via-gh.md) (finding, refreshing and showing a PR) and [0043](0043-dependency-retries-and-health.md) (a failed read) · Amended by [0071](0071-github-review-requests-in-needs-you.md): no REVIEW rows
 
 ## Context
 The PR on a session's card came and went for the same session. Reading the watcher and probing gh 2.103 found these causes:

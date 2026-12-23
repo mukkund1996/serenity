@@ -105,6 +105,29 @@ test("a message the user wrote after, where they saw it, means it was read", () 
 	);
 });
 
+test("messages that only ask for a PR review carry its links and take no place", () => {
+	const link = "https://github.com/o/r/pull/41";
+	const inbox = parseSlackInbox({
+		access: "ok",
+		problem: null,
+		items: [
+			item({ channelId: "C0", ts: "1730000900.0", reviewOf: [link, 7] }),
+			...[1, 2, 3, 4].map((n) =>
+				item({ channelId: `C${n}`, ts: `173000080${n}.0`, reviewOf: [] }),
+			),
+		],
+	});
+	expect(inbox?.items.map((i) => i.channelId)).toEqual([
+		"C0",
+		"C4",
+		"C3",
+		"C2",
+	]);
+	expect(inbox?.items[0]?.reviewOf).toEqual([link]);
+	expect(inbox?.items[1]?.reviewOf).toBeUndefined();
+	expect(slackInboxPrompt(Date.UTC(2026, 9, 28))).toContain("- reviewOf:");
+});
+
 test("the inbox prompt asks for mentions and DMs that need action, and few", () => {
 	const prompt = slackInboxPrompt(Date.UTC(2026, 9, 28));
 	expect(prompt).toContain("since 2026-10-21");

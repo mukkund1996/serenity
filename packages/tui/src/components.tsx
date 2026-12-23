@@ -18,6 +18,7 @@ import {
 	prLabel,
 	prLine,
 	prStatus,
+	reviewAsk,
 	slackSuggestionLine,
 	suggestionAction,
 } from "@serenity/core";
@@ -552,8 +553,8 @@ function Conversation({
 
 /** The master's input, as an element the arrow keys can select. */
 export const MASTER_INPUT = "input";
-/** Element id prefix of the master's review-request rows. */
-export const REVIEW_ROW = "rv:";
+/** Element id prefix of a review request in NEEDS YOU (ADR 0071). */
+export const REVIEW_NEED = "rv:";
 /** Element id prefix of a Slack item in NEEDS YOU (ADR 0031). */
 export const SLACK_NEED = "sl:";
 
@@ -598,58 +599,38 @@ function PrLine({ session }: { session: Session }) {
 	);
 }
 
-function PrTitle({
-	number,
-	title,
+/** A PR that asks for the user's review, in NEEDS YOU (ADR 0071): who asks, its age, its title. */
+function ReviewNeedItem({
+	review,
 	selected,
-}: {
-	number: number;
-	title: string;
-	selected: boolean;
-}) {
-	return (
-		<>
-			<Text color={PR_LABEL_COLOR}>#{number} </Text>
-			<Text color={selected ? "whiteBright" : undefined} bold={selected}>
-				{title}
-			</Text>
-		</>
-	);
-}
-
-/** PRs waiting for the user's review, newest updated first. */
-function ReviewSection({
-	reviews,
-	selected,
-	width,
+	inner,
+	first,
 	now,
 }: {
-	reviews: ReviewRequest[];
-	selected: string | null;
-	width: number;
+	review: ReviewRequest;
+	selected: boolean;
+	inner: number;
+	first: boolean;
 	now: number;
 }) {
 	return (
-		<>
-			<SectionHeader label={`REVIEW ${reviews.length}`} width={width} />
-			{reviews.map((r) => {
-				const on = selected === `${REVIEW_ROW}${r.number}`;
-				return (
-					<Row
-						key={r.number}
-						selected={on}
-						right={
-							<Text color="gray">
-								{r.author ? `@${r.author} ` : ""}
-								{age(r.updatedAt, now)}
-							</Text>
-						}
-					>
-						<PrTitle number={r.number} title={r.title} selected={on} />
-					</Row>
-				);
-			})}
-		</>
+		<Box flexDirection="column" marginTop={first ? 0 : 1}>
+			<Row
+				selected={selected}
+				right={<Text color="gray">{age(review.requestedAt, now)}</Text>}
+			>
+				<Text color={PR_LABEL_COLOR}>{prLabel(review)} </Text>
+				<Text color={selected ? "whiteBright" : undefined} bold={selected}>
+					{reviewAsk(review)}
+				</Text>
+			</Row>
+			{needLines(review.title, inner).map((line, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+				<Box key={i} paddingLeft={NEED_INDENT}>
+					<Text color="white">{line}</Text>
+				</Box>
+			))}
+		</Box>
 	);
 }
 
@@ -789,10 +770,9 @@ export function SessionCounts({ sessions }: { sessions: Session[] }) {
 }
 
 /**
- * Master panel in the topics zoom: NEEDS YOU, the GitHub overview that
- * fits (`plan`), the latest exchange, the input. When it is
+ * Master panel in the topics zoom: NEEDS YOU, the queue, the latest exchange, the input. When it is
  * the focused node its frame turns heavy white and `selected` (a `perm:<id>`,
- * a session id, a PR row, or MASTER_INPUT) carries the cursor.
+ * a session id, a review request, a Slack item, or MASTER_INPUT) carries the cursor.
  */
 export function MasterPanel({
 	width,
@@ -804,6 +784,7 @@ export function MasterPanel({
 	master,
 	calmTopics,
 	plan,
+	reviews,
 	slack,
 	focused,
 	selected,
@@ -824,6 +805,7 @@ export function MasterPanel({
 	master: MasterState;
 	calmTopics: number;
 	plan: MasterPlan;
+	reviews: ReviewRequest[];
 	slack: SlackState | null;
 	focused: boolean;
 	selected: string | null;
@@ -842,10 +824,12 @@ export function MasterPanel({
 	const inner = width - 6;
 	const now = Date.now();
 	const slackItems = slack?.items ?? [];
-	const count = needs.length + permissions.length + slackItems.length;
+	const count =
+		needs.length + permissions.length + reviews.length + slackItems.length;
 	const items = [
 		...permissions.map((p) => ({ kind: "permission" as const, p })),
 		...needs.map((s) => ({ kind: "session" as const, s })),
+		...reviews.map((r) => ({ kind: "review" as const, r })),
 		...slackItems.map((m) => ({ kind: "slack" as const, m })),
 	];
 	const shown = items.slice(
@@ -870,6 +854,15 @@ export function MasterPanel({
 							selected={selected === `perm:${item.p.id}`}
 							inner={inner}
 							first={i === 0}
+						/>
+					) : item.kind === "review" ? (
+						<ReviewNeedItem
+							key={`${REVIEW_NEED}${item.r.number}`}
+							review={item.r}
+							selected={selected === `${REVIEW_NEED}${item.r.number}`}
+							inner={inner}
+							first={i === 0}
+							now={now}
 						/>
 					) : item.kind === "slack" ? (
 						<SlackNeedItem
@@ -903,14 +896,6 @@ export function MasterPanel({
 				) : null}
 			</>
 		) : null;
-	const reviews = plan.reviews.length ? (
-		<ReviewSection
-			reviews={plan.reviews}
-			selected={selected}
-			width={inner}
-			now={now}
-		/>
-	) : null;
 	return (
 		<TitledBox
 			title="◆ master"
@@ -938,7 +923,6 @@ export function MasterPanel({
 					{slackError}
 					{needsYou}
 					{queue}
-					{reviews}
 				</>
 			) : (
 				<>
@@ -962,7 +946,6 @@ export function MasterPanel({
 					{slackError}
 					{needsYou}
 					{queue}
-					{reviews}
 					<SectionHeader label="CONVERSATION" width={inner} />
 					<Conversation
 						messages={conversation}

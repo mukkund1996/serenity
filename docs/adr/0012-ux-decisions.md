@@ -1,6 +1,6 @@
 # 0012 · UX decisions not covered by the canvas
 
-**Status:** Accepted · 2026-10-25 · revised 2026-10-26 (master overview sections)
+**Status:** Accepted · 2026-10-25 · revised 2026-10-26 (master overview sections) · Amended by [0071](0071-github-review-requests-in-needs-you.md): no REVIEW section
 
 The canvas's colours, frames, status language, card anatomy and keymap are final. These fill its "not designed yet" gaps.
 

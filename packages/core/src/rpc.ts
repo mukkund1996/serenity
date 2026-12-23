@@ -177,6 +177,14 @@ export interface Methods {
 	 * master for good. Per account, so it leaves every repo's map.
 	 */
 	"slack.dismiss": { params: { channelId: string; ts: string }; result: null };
+	/**
+	 * x or Enter on a review request (ADR 0071): it leaves NEEDS YOU until the
+	 * review is asked for again. `requestedAt` is that of the request shown.
+	 */
+	"review.dismiss": {
+		params: { repo: string; number: number; requestedAt: number };
+		result: null;
+	};
 	/** Claude's status line `rate_limits`, forwarded by `serenity statusline` (ADR 0020). */
 	"usage.report": { params: { rateLimits: unknown }; result: null };
 	/**

@@ -1,10 +1,10 @@
-import { type MasterMessage, type ReviewRequest, wrap } from "@serenity/core";
+import { type MasterMessage, wrap } from "@serenity/core";
 
 /**
  * What the master panel shows in the rows it has (ADR 0012). NEEDS YOU
- * (Slack's items among them, ADR 0031), the queue (ADR 0040), the
- * conversation and the input always show; the rows left over go to REVIEW, trimmed to fit or dropped.
- * MY PRS is off for now. The session counts sit in the header.
+ * (review requests and Slack's items among them, ADR 0071, 0031), the queue
+ * (ADR 0040), the conversation and the input always show; the conversation
+ * takes the rows left over. The session counts sit in the header.
  */
 
 /** How many NEEDS YOU items fit; the rest are summarised as "+N more". */
@@ -73,7 +73,7 @@ export interface MasterPlanInput {
 	inner: number;
 	/** No sessions on the map: the empty state replaces the status and NEEDS YOU. */
 	empty: boolean;
-	/** NEEDS YOU in order (permissions, sessions, Slack) with each item's rows; a blank row separates items. */
+	/** NEEDS YOU in order (permissions, sessions, review requests, Slack) with each item's rows; a blank row separates items. */
 	needs: Array<{ id: string; rows: number }>;
 	/** The queue in order, each item's rows: one, more while expanded or edited. */
 	queue?: Array<{ id: string; rows: number }>;
@@ -81,7 +81,6 @@ export interface MasterPlanInput {
 	conversation: MasterMessage[];
 	/** Why Slack could not be read: one row under the status line. */
 	slackError: boolean;
-	reviews: ReviewRequest[];
 	/** Rows the input takes beyond its one: its extra lines and the @ list over it. */
 	inputExtra?: number;
 	/** Index after the conversation's bottom message; the latest when left out (ADR 0041). */
@@ -95,7 +94,6 @@ export interface MasterPlan {
 	queue: Window;
 	/** The messages on screen, `conversation.slice(start, end)`; the rest are behind the hints. */
 	conversation: ConversationWindow;
-	reviews: ReviewRequest[];
 }
 
 interface Window {
@@ -145,7 +143,7 @@ export function planMaster(input: MasterPlanInput): MasterPlan {
 	let fixed = 2 + 4 + (input.inputExtra ?? 0) + (input.slackError ? 1 : 0);
 	if (input.empty) fixed += 3;
 	else fixed += 1 + HEADER_ROWS;
-	// Slack's items need the user even before the first session.
+	// Review requests and Slack's items need the user even before the first session.
 	fixed += needs.rows + queue.rows;
 	const conversation = input.empty
 		? { start: 0, end: 0, older: 0, newer: 0 }
@@ -155,24 +153,7 @@ export function planMaster(input: MasterPlanInput): MasterPlan {
 				input.inner,
 				input.height - fixed,
 			);
-	if (!input.empty)
-		fixed += conversationRows(input.conversation, conversation, input.inner);
-	let room = input.height - fixed;
-
-	/** Up to `want` rows under a header, or none when not even one fits. */
-	const take = (want: number): number => {
-		const rows = Math.min(want, room - HEADER_ROWS);
-		if (want === 0 || rows < 1) return 0;
-		room -= HEADER_ROWS + rows;
-		return rows;
-	};
-	const reviews = input.reviews.slice(0, take(input.reviews.length));
-	return {
-		needs: needs.window,
-		queue: queue.window,
-		conversation,
-		reviews,
-	};
+	return { needs: needs.window, queue: queue.window, conversation };
 }
 
 /** At most this many messages show in the panel, the bottom one last (ADR 0041, 0042). */
