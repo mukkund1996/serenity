@@ -3,7 +3,7 @@ import type { PrInfo } from "./pr";
 import type { GithubState } from "./review-requests";
 import type { SlackState } from "./slack";
 
-export const VERSION = "0.14.0"; // x-release-please-version
+export const VERSION = "0.15.0"; // x-release-please-version
 
 /** Set by scripts/build.ts: the commit and time of a compiled build. */
 declare const SERENITY_BUILD: string | undefined;
